@@ -1,5 +1,7 @@
 from PIL import Image, ImageDraw, ImageFont
 from pathlib import Path
+import random
+import math
 
 from templates import get_template
 
@@ -225,6 +227,68 @@ def draw_pixel_star(draw, x, y, size, color):
             fill=color
         )
 
+def draw_pixel_cloud(draw, x, y, color="#B9A4FF", size=3):
+    """Маленькое облачко в стиле 8-bit."""
+
+    pixels = [
+        "0011100",
+        "0111110",
+        "1111111",
+        "1111111",
+        "0111110",
+    ]
+
+    for row, line in enumerate(pixels):
+        for col, pixel in enumerate(line):
+            if pixel == "1":
+                x1 = x + col * size
+                y1 = y + row * size
+
+                draw.rectangle(
+                    (
+                        x1,
+                        y1,
+                        x1 + size - 1,
+                        y1 + size - 1
+                    ),
+                    fill=color
+                )
+
+
+def draw_pixel_coin(draw, x, y, size=3):
+    """Пиксельная игровая монетка."""
+
+    pixels = [
+        "0011100",
+        "0111110",
+        "1111111",
+        "1111111",
+        "1111111",
+        "0111110",
+        "0011100",
+    ]
+
+    for row, line in enumerate(pixels):
+        for col, pixel in enumerate(line):
+            if pixel == "1":
+                x1 = x + col * size
+                y1 = y + row * size
+
+                draw.rectangle(
+                    (
+                        x1,
+                        y1,
+                        x1 + size - 1,
+                        y1 + size - 1
+                    ),
+                    fill="#FFE45C"
+                )
+
+    # Маленький блик монетки
+    draw.rectangle(
+        (x + 9, y + 6, x + 11, y + 14),
+        fill="#FFF2A0"
+    )
 
 def draw_centered_text(draw, y, text, font, color, width=600):
     """Размещает текст по центру."""
@@ -232,268 +296,469 @@ def draw_centered_text(draw, y, text, font, color, width=600):
     bbox = draw.textbbox((0, 0), text, font=font)
     text_width = bbox[2] - bbox[0]
 
-    x = (width - text_width) // 2
+    # Компенсируем левый/верхний отступ глифов:
+    # центрируем именно видимые пиксели текста, а не область шрифта.
+    x = (width - text_width) // 2 - bbox[0]
 
     draw.text(
-        (x, y),
+        (x, y - bbox[1]),
         text,
         fill=color,
         font=font
     )
 
 
+
 def create_retro_poster(poster_data, output_path):
-    """Создаёт пиксельную ретро-афишу."""
+    """Создаёт пастельную 8-bit афишу на сплошном лавандовом фоне."""
 
-    width = 600
-    height = 900
+    width, height = 600, 900
+    BLACK_PLUM = "#241044"
+    DEEP_PLUM = "#32145B"
+    DEEPER_PLUM = "#29104D"
+    LAVENDER_TOP = "#8E55CF"
+    LAVENDER_BOTTOM = "#C17BE5"
+    LAVENDER_LIGHT = "#DDBCF8"
+    MINT = "#65E6CC"
+    PINK = "#FF79C8"
+    YELLOW = "#FFE66D"
+    CREAM = "#FFF4DF"
+    CLOUD = "#E8CCFF"
+    CLOUD_SHADE = "#B88BEA"
 
-    image = create_pixel_background(width, height)
+    # Весь фон создаётся программно через Pillow — никаких PNG-файлов рядом не нужно.
+    image = Image.new("RGB", (width, height))
+    bg_draw = ImageDraw.Draw(image)
+    gradient_stops = [
+        (0.00, (91, 39, 181)),
+        (0.42, (133, 69, 204)),
+        (0.72, (174, 103, 222)),
+        (1.00, (224, 132, 235)),
+    ]
+    for yy in range(height):
+        t = yy / max(1, height - 1)
+        for idx in range(len(gradient_stops) - 1):
+            p0, c0 = gradient_stops[idx]
+            p1, c1 = gradient_stops[idx + 1]
+            if p0 <= t <= p1:
+                u = (t - p0) / (p1 - p0)
+                rgb = tuple(int(c0[k] * (1 - u) + c1[k] * u) for k in range(3))
+                break
+        bg_draw.line((0, yy, width, yy), fill=rgb)
     draw = ImageDraw.Draw(image)
 
-    # Цвета
-    white = "#E8F5FF"
-    pink = "#FF69B4"
-    turquoise = "#50E2C0"
-    yellow = "#FFE45C"
-    purple = "#5830B8"
-
-    # Пиксельный шрифт
     font_path = (
         Path(__file__).resolve().parent.parent
         / "fonts"
         / "PixelifySans.ttf"
     )
-
     if not font_path.exists():
-        raise FileNotFoundError(
-            f"Не найден шрифт: {font_path}"
+        raise FileNotFoundError(f"Не найден шрифт: {font_path}")
+
+    def font(size):
+        return ImageFont.truetype(str(font_path), size)
+
+    def fit_font(text, max_width, start_size, min_size=12):
+        size = start_size
+        while size > min_size:
+            candidate = font(size)
+            if draw.textlength(str(text), font=candidate) <= max_width:
+                return candidate
+            size -= 1
+        return font(min_size)
+
+    def centered(y, text, chosen_font, color, shadow=True):
+        text = str(text)
+        bbox = draw.textbbox((0, 0), text, font=chosen_font)
+        tw = bbox[2] - bbox[0]
+        x = (width - tw) // 2 - bbox[0]
+        if shadow:
+            draw.text((x + 2, y - bbox[1] + 3), text,
+                      font=chosen_font, fill=DEEPER_PLUM)
+        draw.text((x, y - bbox[1]), text, font=chosen_font, fill=color)
+
+    def pixel_cloud(x, y, scale=4, color=CLOUD):
+        rows = [
+            "000001111100000",
+            "000111111111000",
+            "001111111111110",
+            "011111111111111",
+            "111111111111111",
+            "011111111111110",
+            "001111111111100",
+        ]
+        for ry, row in enumerate(rows):
+            for rx, bit in enumerate(row):
+                if bit == "1":
+                    draw.rectangle(
+                        (x + rx * scale, y + ry * scale,
+                         x + (rx + 1) * scale - 1, y + (ry + 1) * scale - 1),
+                        fill=color
+                    )
+        for rx, ry, rw in [(3, 4, 4), (8, 5, 3), (11, 4, 2)]:
+            draw.rectangle(
+                (x + rx * scale, y + ry * scale,
+                 x + (rx + rw) * scale - 1, y + (ry + 1) * scale - 1),
+                fill=CLOUD_SHADE
+            )
+
+    def pixel_star(cx, cy, size=2, color=CREAM):
+        """Четырёхконечная пиксельная звезда с ромбовидными лучами."""
+        draw.rectangle((cx - size, cy - size * 4, cx + size, cy + size * 4), fill=color)
+        draw.rectangle((cx - size * 4, cy - size, cx + size * 4, cy + size), fill=color)
+        draw.rectangle((cx - size * 2, cy - size * 2, cx + size * 2, cy + size * 2), fill=color)
+        draw.rectangle((cx - size, cy - size, cx + size, cy + size), fill=YELLOW)
+
+    def heart(x, y, scale=4):
+        pixels = (
+            "01100110", "11111111", "11111111",
+            "01111110", "00111100", "00011000",
         )
+        for ry, row in enumerate(pixels):
+            for rx, bit in enumerate(row):
+                if bit == "1":
+                    draw.rectangle(
+                        (x + rx * scale, y + ry * scale,
+                         x + (rx + 1) * scale - 1, y + (ry + 1) * scale - 1),
+                        fill=YELLOW
+                    )
 
-    small_font = ImageFont.truetype(str(font_path), 20)
-    title_font = ImageFont.truetype(str(font_path), 48)
-    text_font = ImageFont.truetype(str(font_path), 25)
-    info_font = ImageFont.truetype(str(font_path), 23)
-    button_font = ImageFont.truetype(str(font_path), 24)
+    def panel(box, outline=MINT, fill=DEEP_PLUM, radius=15, line=4):
+        draw.rounded_rectangle(box, radius=radius, fill=fill, outline=outline, width=line)
 
-    # Внешняя рамка
-    draw.rectangle(
-        (15, 15, width - 15, height - 15),
-        outline=turquoise,
-        width=5
-    )
+    # Звёздное небо: детерминированная россыпь маленьких пиксельных звёзд.
+    # Фиксированный seed даёт красивый, но стабильный результат при каждом запуске.
+    rng = random.Random(2408)
+    for _ in range(105):
+        sx = rng.randint(27, width - 27)
+        sy = rng.randint(115, height - 35)
+        r = rng.choice((1, 1, 1, 2))
+        color = rng.choice((CREAM, LAVENDER_LIGHT, PINK, MINT))
+        draw.rectangle((sx, sy, sx + r, sy + r), fill=color)
 
-    draw.rectangle(
-        (25, 25, width - 25, height - 25),
-        outline=pink,
-        width=2
-    )
+    # Четырёхконечные мерцающие звёзды — крупнее обычной россыпи.
+    sparkle_points = [
+        (34, 190, 2, MINT), (566, 190, 2, YELLOW),
+        (35, 285, 2, CREAM), (565, 300, 2, PINK),
+        (35, 405, 2, LAVENDER_LIGHT), (565, 405, 2, PINK),
+        (35, 530, 2, YELLOW), (565, 530, 2, MINT),
+        (42, 730, 2, PINK), (558, 730, 2, LAVENDER_LIGHT),
+        (72, 245, 2, YELLOW), (528, 245, 2, MINT),
+        (72, 690, 2, MINT), (528, 690, 2, YELLOW),
+    ]
+    for sx, sy, size, color in sparkle_points:
+        pixel_star(sx, sy, size, color)
 
-    # Верхняя панель
-    draw.text(
-        (45, 50),
-        "PIXEL WORLD",
-        fill=yellow,
-        font=small_font
-    )
+    # Пиксельные облака разных размеров по краям афиши.
+    # Центральные области остаются свободными для текста и карточек.
+    cloud_positions = [
+        (25, 178, 2, CLOUD), (500, 190, 2, LAVENDER_LIGHT),
+        (18, 360, 2, LAVENDER_LIGHT), (510, 385, 2, CLOUD),
+        (28, 690, 2, CLOUD), (495, 720, 2, LAVENDER_LIGHT),
+        (70, 820, 2, CLOUD), (445, 825, 2, CLOUD),
+        (235, 125, 1, LAVENDER_LIGHT), (365, 745, 1, CLOUD),
+    ]
+    for cx, cy, scale, color in cloud_positions:
+        pixel_cloud(cx, cy, scale=scale, color=color)
 
-    bbox = draw.textbbox(
-        (0, 0), "PLAYER 1",
-        font=small_font
-    )
+    # Декоративная пиксельная рамка: двойной контур и ступенчатые уголки.
+    draw.rounded_rectangle((12, 12, 588, 888), radius=24, outline=DEEP_PLUM, width=9)
+    draw.rounded_rectangle((23, 23, 577, 877), radius=19, outline=PINK, width=4)
+    draw.rounded_rectangle((31, 31, 569, 869), radius=16, outline=MINT, width=2)
+    # Угловые пиксельные акценты.
+    for x, y, sx, sy in [(35, 35, 1, 1), (565, 35, -1, 1),
+                         (35, 865, 1, -1), (565, 865, -1, -1)]:
+        # Pillow требует, чтобы x1 <= x2 и y1 <= y2.
+        # Нормализуем координаты, сохраняя направление уголка.
+        x1, x2 = sorted((x, x + sx * 16))
+        y1, y2 = sorted((y, y + sy * 5))
+        draw.rectangle((x1, y1, x2, y2), fill=YELLOW)
 
-    player_width = bbox[2] - bbox[0]
+        x1, x2 = sorted((x, x + sx * 5))
+        y1, y2 = sorted((y, y + sy * 16))
+        draw.rectangle((x1, y1, x2, y2), fill=YELLOW)
 
-    draw.text(
-        (width - 45 - player_width, 50),
-        "PLAYER 1",
-        fill=turquoise,
-        font=small_font
-    )
+    # Верхняя плашка — контрастная, чтобы логотип не терялся на небе.
+    panel((42, 45, 558, 105), outline=MINT, fill=DEEP_PLUM, radius=13, line=3)
+    draw.text((62, 58), "PIXEL WORLD", font=font(27), fill=CREAM)
+    draw.text((470, 59), "+", font=font(29), fill=PINK)
 
-    draw.line(
-        (40, 90, width - 40, 90),
-        fill=pink,
-        width=4
-    )
+    # Небольшой игровой статус.
+    draw.text((48, 125), "LEVEL 01", font=font(24), fill=DEEPER_PLUM)
+    player_text = "PLAYER 1"
+    player_font = fit_font(player_text, 160, 24, 17)
+    pw = draw.textlength(player_text, font=player_font)
+    draw.text((552 - pw, 125), player_text, font=player_font, fill=DEEPER_PLUM)
 
-    # Пиксельные звёздочки
-    for x, y, size in [
-        (65, 125, 3),
-        (490, 145, 3),
-        (520, 290, 2),
-        (75, 355, 2),
-        (470, 390, 2),
-    ]:
-        draw_pixel_star(draw, x, y, size, yellow)
+    # Тонкий разделитель.
+    draw.rectangle((43, 166, 557, 170), fill=PINK)
 
-    # Заголовок
-    title = poster_data.get("title", "RETRO NIGHT")
+    # Заголовок с тёмной пиксельной тенью.
+    title = str(poster_data.get("title", "RETRO NIGHT")).strip()
+    title_font = fit_font(title, 510, 48, 25)
+    centered(205, title, title_font, CREAM)
 
-    draw_centered_text(
-        draw, 200, title,
-        title_font, white
-    )
+    subtitle = "ARCADE  •  8-BIT  •  PARTY"
+    centered(270, subtitle, fit_font(subtitle, 500, 23, 16), DEEPER_PLUM, shadow=False)
 
-    # Декоративная линия
-    draw.rectangle(
-        (200, 275, 400, 285),
-        fill=pink
-    )
+    # Кнопка в стиле аркадного интерфейса.
+    panel((158, 320, 442, 390), outline=DEEP_PLUM, fill=PINK, radius=9, line=5)
+    draw.rectangle((168, 330, 432, 380), fill=MINT)
+    centered(337, "PRESS START", fit_font("PRESS START", 245, 27, 18), DEEP_PLUM, shadow=False)
 
-    draw.rectangle(
-        (400, 275, 420, 285),
-        fill=turquoise
-    )
-
-    # Кнопка PRESS START
-    draw.rectangle(
-        (170, 325, 430, 390),
-        fill=pink
-    )
-
-    draw.rectangle(
-        (178, 333, 422, 382),
-        fill=turquoise
-    )
-
-    draw_centered_text(
-        draw, 345, "PRESS START",
-        button_font, purple
-    )
-
-    # Описание мероприятия
-    description = poster_data.get(
-        "description",
-        "Приглашаем в игровую вселенную!"
-    )
-
-    # Перенос длинного описания
+    # Описание на тёмной плашке — читается на любом участке градиента.
+    description = str(
+        poster_data.get("description", "Большая ночь настольных игр!")
+    ).strip()
+    desc_font = fit_font(description, 450, 24, 16)
     words = description.split()
-    lines = []
-    current_line = ""
+    lines, current = [], ""
     for word in words:
-        test_line = (
-            current_line + " " + word
-            if current_line else word
-        )
-
-        if draw.textlength(
-            test_line, font=text_font
-        ) <= width - 100:
-            current_line = test_line
+        candidate = f"{current} {word}".strip()
+        if draw.textlength(candidate, font=desc_font) <= 440:
+            current = candidate
         else:
-            if current_line:
-                lines.append(current_line)
-            current_line = word
-
-    if current_line:
-        lines.append(current_line)
-
-    # Вывод описания по центру
-    y = 440
-
+            if current:
+                lines.append(current)
+            current = word
+    if current:
+        lines.append(current)
+    panel((55, 425, 545, 510), outline=PINK, fill=DEEP_PLUM, radius=12, line=3)
+    y = 438 if len(lines) <= 1 else 430
     for line in lines[:2]:
-        draw_centered_text(
-            draw, y, line,
-            text_font, white
-        )
-        y += 35
+        centered(y, line, fit_font(line, 450, 24, 16), CREAM, shadow=False)
+        y += 32
 
-    # Информационная панель
-    draw.rectangle(
-        (35, 535, width - 35, 710),
-        fill="#290078",
-        outline=turquoise,
-        width=4
-    )
+    # Дата и место — две отдельные аккуратные карточки.
+    date = str(poster_data.get("date", "Пятница")).strip()
+    time = str(poster_data.get("time", "22:00")).strip()
+    place = str(poster_data.get("place", "Игровой клуб")).strip()
 
-    # Дата и время
-    date = poster_data.get("date", "Пятница")
-    time = poster_data.get("time", "22:00")
+    panel((62, 550, 538, 625), outline=MINT, fill=DEEP_PLUM, radius=13, line=3)
+    date_time = f"{date}  •  {time}"
+    centered(570, date_time, fit_font(date_time, 430, 25, 16), CREAM, shadow=False)
 
-    draw_centered_text(
-        draw, 555, "DATE / TIME",
-        small_font, yellow
-    )
+    panel((92, 645, 508, 710), outline=PINK, fill=DEEP_PLUM, radius=13, line=3)
+    centered(663, place, fit_font(place, 370, 24, 15), MINT, shadow=False)
 
-    draw_centered_text(
-        draw, 595, f"{date} • {time}",
-        info_font, white
-    )
+    # Нижняя декоративная линия и сердечки.
+    draw.rectangle((135, 755, 465, 758), fill=PINK)
+    hearts_total_width = 5 * 32 + 4 * 10
+    heart_x = (width - hearts_total_width) // 2
+    for i in range(5):
+        heart(heart_x + i * 42, 790, 4)
 
-    # Разделитель
-    draw.line(
-        (75, 640, width - 75, 640),
-        fill=pink,
-        width=2
-    )
-
-    # Место проведения
-    draw_centered_text(
-        draw, 655, "LOCATION",
-        small_font, yellow
-    )
-
-    place = poster_data.get(
-        "place",
-        "Место проведения"
-    )
-
-    draw_centered_text(
-        draw, 685, place,
-        info_font, white
-    )
-
-    # Нижняя панель
-    draw.line(
-        (45, 755, width - 45, 755),
-        fill=pink,
-        width=4
-    )
-
-    draw_centered_text(
-        draw, 780, "PRESS START TO PLAY",
-        small_font, yellow
-    )
-
-    # Пиксельные сердечки
-    for x in [245, 275, 305, 335]:
-
-        # Верхние части сердечка
-        draw.rectangle(
-            (x, 830, x + 8, 838),
-            fill=pink
-        )
-
-        draw.rectangle(
-            (x + 12, 830, x + 20, 838),
-            fill=pink
-        )
-
-        # Основная часть
-        draw.rectangle(
-            (x - 4, 838, x + 24, 846),
-            fill=pink
-        )
-
-        # Нижняя часть
-        draw.rectangle(
-            (x, 846, x + 20, 850),
-            fill=pink
-        )
-
-    # Сохранение PNG
-    Path(output_path).parent.mkdir(
-        parents=True,
-        exist_ok=True
-    )
-
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     image.save(output_path, format="PNG")
-
     return output_path
 
+
+
+# ==========================================
+# HORROR: КРОВАВАЯ АФИША
+# ==========================================
+
+def create_horror_poster(poster_data, output_path):
+    """Создаёт кинематографичную хоррор-афишу средствами Pillow."""
+
+    width, height = 600, 900
+    image = Image.new("RGB", (width, height))
+    pixels = image.load()
+
+    # Глубокий чёрно-бордовый вертикальный градиент с красным свечением в центре.
+    for y in range(height):
+        for x in range(width):
+            nx = (x - width * 0.50) / (width * 0.72)
+            ny = (y - height * 0.48) / (height * 0.72)
+            glow = max(0.0, 1.0 - (nx * nx + ny * ny) ** 0.5)
+            vignette = min(1.0, ((x - width/2)**2 + (y-height/2)**2)**0.5 / 650)
+            base = (7, 5, 8)
+            red = (55, 3, 13)
+            amount = glow * 0.72
+            pixels[x, y] = tuple(
+                max(0, min(255, int(base[i] * (1-amount) + red[i] * amount - vignette * 5)))
+                for i in range(3)
+            )
+
+    draw = ImageDraw.Draw(image, "RGBA")
+    rng = random.Random(666)
+
+    # Шум/царапины на фоне.
+    for _ in range(950):
+        x, y = rng.randrange(width), rng.randrange(height)
+        length = rng.randint(2, 22)
+        shade = rng.choice([(115, 12, 25, 28), (180, 20, 35, 20), (0, 0, 0, 55)])
+        draw.line((x, y, x + rng.randint(-2, 2), y + length), fill=shade, width=1)
+
+    # Кровавые брызги по периметру.
+    for _ in range(95):
+        x = rng.choice([rng.randint(12, 105), rng.randint(495, 588), rng.randint(20, 580)])
+        y = rng.choice([rng.randint(25, 170), rng.randint(720, 870), rng.randint(180, 700)])
+        r = rng.randint(2, 10)
+        draw.ellipse((x-r, y-r, x+r, y+r), fill=(125, 0, 18, rng.randint(90, 220)))
+        if rng.random() < 0.35:
+            draw.line((x, y+r, x+rng.randint(-5, 5), y+r+rng.randint(8, 28)),
+                      fill=(145, 0, 20, 170), width=rng.randint(1, 3))
+
+    # Потёки крови, свисающие с верхнего края.
+    for x in [48, 105, 178, 392, 470, 535, 565]:
+        w = rng.randint(7, 19)
+        length = rng.randint(35, 115)
+        top = rng.randint(0, 22)
+        draw.rounded_rectangle((x, top, x+w, top+length), radius=w//2,
+                               fill=(115, 0, 17, 235))
+        draw.ellipse((x, top+length-5, x+w, top+length+8),
+                     fill=(145, 0, 20, 235))
+
+    # Кровавые разводы внизу.
+    for x in range(0, width, 5):
+        if rng.random() < 0.24:
+            length = rng.randint(5, 36)
+            draw.line((x, height-1, x+rng.randint(-4, 4), height-length),
+                      fill=(100, 0, 15, 150), width=rng.randint(1, 4))
+
+    # Рваная двойная рамка.
+    draw.rectangle((17, 17, width-17, height-17), outline=(135, 18, 32, 190), width=2)
+    draw.rectangle((25, 25, width-25, height-25), outline=(90, 12, 24, 150), width=1)
+    for _ in range(65):
+        x = rng.choice([rng.randint(18, 38), rng.randint(width-38, width-18)])
+        y = rng.randint(20, height-20)
+        draw.line((x, y, x+rng.randint(-5, 5), y+rng.randint(2, 18)),
+                  fill=(190, 25, 40, 95), width=1)
+
+    # Шрифт: положи свой файл в fonts/Horror.ttf или fonts/horror.ttf.
+    root = Path(__file__).resolve().parent
+    font_candidates = [
+        root / "fonts" / "Horror.ttf",
+        root / "fonts" / "horror.ttf",
+        Path("C:/Windows/Fonts/impact.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf"),
+    ]
+    font_path = next((p for p in font_candidates if p.exists()), None)
+
+    def get_horror_font(size):
+        if font_path:
+            return ImageFont.truetype(str(font_path), size)
+        return ImageFont.load_default()
+
+    def fit(text, max_width, start, minimum=18):
+        size = start
+        while size > minimum:
+            f = get_horror_font(size)
+            if draw.textbbox((0, 0), str(text), font=f)[2] <= max_width:
+                return f
+            size -= 2
+        return get_horror_font(minimum)
+
+    def centered(y, text, font, fill, shadow=True):
+        text = str(text)
+        box = draw.textbbox((0, 0), text, font=font, stroke_width=1)
+        x = (width - (box[2]-box[0])) // 2 - box[0]
+        if shadow:
+            draw.text((x+4, y+5), text, font=font, fill=(0, 0, 0, 230),
+                      stroke_width=3, stroke_fill=(0, 0, 0, 230))
+        draw.text((x, y), text, font=font, fill=fill,
+                  stroke_width=1, stroke_fill=(35, 0, 5, 255))
+
+    # Верхняя служебная строка.
+    top_font = get_horror_font(15)
+    centered(105, "A NIGHTMARE YOU CANNOT ESCAPE", top_font, (190, 150, 145, 230), False)
+    draw.line((95, 137, 505, 137), fill=(135, 20, 32, 190), width=1)
+
+    # Основной заголовок.
+    title = str(poster_data.get("title", "НЕ ОГЛЯДЫВАЙСЯ")).strip().upper()
+    title_font = fit(title, 520, 67, 28)
+    centered(175, title, title_font, (218, 25, 42, 255))
+    # Тонкие царапины поверх заголовка.
+    for _ in range(28):
+        x = rng.randint(55, 545)
+        y = rng.randint(180, 265)
+        draw.line((x, y, x+rng.randint(2, 20), y+rng.randint(-3, 3)),
+                  fill=(20, 0, 3, 120), width=1)
+
+    subtitle = str(poster_data.get("subtitle", "THE NIGHT IS HUNGRY")).upper()
+    centered(280, subtitle, fit(subtitle, 500, 22, 14), (190, 160, 155, 240), False)
+
+    # Центральная тёмная зона с красным ореолом.
+    draw.ellipse((105, 340, 495, 690), fill=(35, 0, 8, 85), outline=(100, 0, 15, 75), width=2)
+
+    # ПЕНТАГРАММА
+    cx, cy = 300, 510
+    outer_radius = 137
+    inner_radius = 52
+
+    # Круг вокруг пентаграммы
+    draw.ellipse(
+        (cx-outer_radius-12, cy-outer_radius-12,
+        cx+outer_radius+12, cy+outer_radius+12),
+        outline=(115, 0, 20, 180),
+        width=3
+    )
+
+    # Координаты пятиконечной звезды
+    points = []
+    for i in range(10):
+        angle = math.radians(-90 + i * 36)
+        radius = outer_radius if i % 2 == 0 else inner_radius
+        x = cx + radius * math.cos(angle)
+        y = cy + radius * math.sin(angle)
+        points.append((int(x), int(y)))
+
+    # Рисуем звезду поверх круга
+    star_order = [0, 4, 8, 2, 6, 0]
+
+    # Красное свечение
+    for i in range(len(star_order)-1):
+        p1 = points[star_order[i]]
+        p2 = points[star_order[i+1]]
+        draw.line((p1, p2), fill=(100, 0, 15, 100), width=12)
+
+    # Основные линии пентаграммы
+    for i in range(len(star_order)-1):
+        p1 = points[star_order[i]]
+        p2 = points[star_order[i+1]]
+        draw.line((p1, p2), fill=(190, 12, 35, 240), width=4)
+
+    # Дополнительный внутренний круг
+    draw.ellipse(
+        (cx-outer_radius+15, cy-outer_radius+15,
+        cx+outer_radius-15, cy+outer_radius-15),
+        outline=(100, 0, 18, 130),
+        width=1
+    )
+
+    # Описание.
+    description = str(poster_data.get("description", "КОГДА ПОГАСНЕТ СВЕТ — НЕ ДОВЕРЯЙ ТИШИНЕ")).strip()
+    desc_font = fit(description, 490, 23, 15)
+    desc_box = draw.textbbox((0, 0), description, font=desc_font)
+    desc_w = desc_box[2] - desc_box[0]
+    draw.rounded_rectangle((45, 700, 555, 755), radius=3, fill=(5, 2, 5, 220),
+                           outline=(115, 8, 22, 190), width=1)
+    draw.text(((width-desc_w)//2, 716), description, font=desc_font,
+              fill=(220, 205, 195, 255))
+
+    # Дата, время и место.
+    date = str(poster_data.get("date", "31 ОКТЯБРЯ")).upper()
+    time = str(poster_data.get("time", "23:59"))
+    place = str(poster_data.get("place", "МЕСТО НЕ УКАЗАНО")).upper()
+    info_font = get_horror_font(20)
+    centered(780, f"{date}  •  {time}", info_font, (205, 35, 48, 255), False)
+    centered(815, place, fit(place, 480, 18, 13), (185, 165, 155, 255), False)
+
+    # Финальная надпись и капли.
+    centered(850, "NO ONE WILL HEAR YOU SCREAM", get_horror_font(13),
+             (115, 85, 85, 230), False)
+
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    image.save(output_path, format="PNG")
+    return output_path
+
+
 def create_poster(poster_data, output_path="poster.png"):
+
+    # HORROR — отдельный стиль, не требующий изменений в templates.py.
+    if poster_data.get("template") == "horror":
+        return create_horror_poster(poster_data, output_path)
 
     template = get_template(
         poster_data.get("template", "secret")

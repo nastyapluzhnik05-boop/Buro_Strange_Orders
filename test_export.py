@@ -47,3 +47,27 @@ result = create_poster(
 
 print("Афиша Secret создана!")
 print("Файл:", result)
+
+
+
+# Проверяем хоррор-афишу
+horror_data = {
+    "title": "НЕ ОГЛЯДЫВАЙСЯ",
+    "subtitle": "THE NIGHT IS HUNGRY",
+    "description": "Когда погаснет свет — не доверяй тишине",
+    "date": "31 ОКТЯБРЯ",
+    "time": "23:59",
+    "place": "Заброшенный кинотеатр",
+    "template": "horror"
+}
+
+
+# Создаём хоррор-афишу
+result = create_poster(
+    horror_data,
+    "projects/test_horror.png"
+)
+
+
+print("Афиша Horror создана!")
+print("Файл:", result)
