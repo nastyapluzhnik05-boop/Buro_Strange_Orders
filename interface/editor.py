@@ -1,203 +1,339 @@
 import tkinter as tk
 from tkinter import ttk, colorchooser, filedialog, messagebox
-from PIL import Image, ImageTk, ImageOps
+from PIL import Image, ImageTk
 import tkinter.font as tkfont
 
 
 class PosterEditor:
 
     def __init__(self, root, poster_data):
-
         self.root = root
         self.poster_data = poster_data
 
         self.window = tk.Toplevel(root)
-        self.window.title("Бюро странных заказов - Редактор")
-        self.window.geometry("1250x760")
+        self.window.title("Бюро странных заказов — Редактор")
+        self.window.geometry("1450x900")
+        self.window.minsize(1150, 750)
         self.window.configure(bg="#171A23")
-        self.window.minsize(1050, 680)
 
-        self.poster_width = 420
-        self.poster_height = 560
+        self.poster_width = 460
+        self.poster_height = 620
 
         self.bg_color = "#222B36"
-        self.title_color = "#E7C77A"
-        self.text_color = "#FFFFFF"
-
         self.background_image = None
         self.background_photo = None
 
-        self.positions = {
-            "top": [210, 65],
-            "title": [210, 160],
-            "description": [210, 250],
-            "date": [210, 365],
-            "time": [210, 410],
-            "place": [210, 480]
+        self.bg_zoom = 1.0
+        self.bg_offset = None
+        self.bg_base_size = None
+
+        self.background_item_id = None
+        self.bg_drag_start = None
+
+        self.default_positions = {
+            "top": [230, 65],
+            "title": [230, 170],
+            "description": [230, 280],
+            "date": [230, 405],
+            "time": [230, 450],
+            "place": [230, 535],
         }
 
-        self.font_family = tk.StringVar(value="Arial")
-        self.font_size = tk.IntVar(value=27)
+        self.positions = {
+            key: value.copy()
+            for key, value in self.default_positions.items()
+        }
 
-        self.title_var = tk.StringVar(
-            value=poster_data["title"]
-        )
+        self.variables = {
+            "top": tk.StringVar(value="TOP SECRET"),
+            "title": tk.StringVar(value=poster_data["title"]),
+            "description": tk.StringVar(value=poster_data["description"]),
+            "date": tk.StringVar(value=poster_data["date"]),
+            "time": tk.StringVar(value=poster_data["time"]),
+            "place": tk.StringVar(value=poster_data["place"]),
+        }
 
-        self.description_var = tk.StringVar(
-            value=poster_data["description"]
-        )
+        self.styles = {}
+        for key in self.variables:
+            self.styles[key] = {
+                "font": "Arial",
+                "size": 17 if key != "title" else 30,
+                "bold": key in ("top", "title", "date"),
+                "italic": False,
+                "underline": False,
+                "overstrike": False,
+                "align": "center",
+                "color": "#E7C77A" if key in ("top", "title") else "#FFFFFF",
+            }
 
-        self.date_var = tk.StringVar(
-            value=poster_data["date"]
-        )
+        # ВАЖНО: значение должно совпадать с одним из пунктов Combobox
+        self.selected_element = tk.StringVar(value="Заголовок")
 
-        self.time_var = tk.StringVar(
-            value=poster_data["time"]
-        )
-
-        self.place_var = tk.StringVar(
-            value=poster_data["place"]
-        )
+        self.drag_item_id = None
+        self.drag_key = None 
+        self.last_x = 0
+        self.last_y = 0
 
         self.create_interface()
         self.bind_text_changes()
 
+    # ------------------------------------------------------------------
+    #  Интерфейс
+    # ------------------------------------------------------------------
     def create_interface(self):
 
-        self.panel = tk.Frame(
-            self.window,
+        # ---------- Левая панель ----------
+        self.panel_container = tk.Frame(
+            self.window, bg="#20232D", width=400
+        )
+        self.panel_container.pack(side="left", fill="y")
+        self.panel_container.pack_propagate(False)
+
+        self.panel_canvas = tk.Canvas(
+            self.panel_container,
             bg="#20232D",
-            width=340
+            highlightthickness=0,
+            width=380,
+        )
+        self.panel_canvas.pack(side="left", fill="both", expand=True)
+
+        self.panel_scrollbar = tk.Scrollbar(
+            self.panel_container,
+            orient="vertical",
+            command=self.panel_canvas.yview,
+        )
+        self.panel_scrollbar.pack(side="right", fill="y")
+
+        self.panel_canvas.configure(
+            yscrollcommand=self.panel_scrollbar.set
         )
 
-        self.panel.pack(
-            side="left",
-            fill="y"
+        self.panel = tk.Frame(
+            self.panel_canvas, bg="#20232D", width=380
+        )
+        self.panel_window = self.panel_canvas.create_window(
+            (0, 0), window=self.panel, anchor="nw"
         )
 
-        self.panel.pack_propagate(False)
+        self.panel.bind("<Configure>", self.update_scroll_region)
+        self.panel_canvas.bind("<Configure>", self.resize_panel)
+        self.panel_canvas.bind_all("<MouseWheel>", self.mouse_wheel)
+        self.panel_canvas.bind_all("<Button-4>", self.mouse_wheel)   # Linux scroll up
+        self.panel_canvas.bind_all("<Button-5>", self.mouse_wheel)   # Linux scroll down
 
+        # ---------- Содержимое панели ----------
         tk.Label(
             self.panel,
             text="БЮРО СТРАННЫХ ЗАКАЗОВ",
             bg="#20232D",
             fg="#E7C77A",
-            font=("Arial", 15, "bold")
-        ).pack(pady=(22, 5))
+            font=("Arial", 15, "bold"),
+        ).pack(pady=(15, 4))
 
         tk.Label(
             self.panel,
-            text="РЕДАКТОР АФИШ",
+            text="НАСТРОЙКИ АФИШИ",
             bg="#20232D",
             fg="#A5A8B3",
-            font=("Arial", 10)
-        ).pack(pady=(0, 20))
+            font=("Arial", 9),
+        ).pack(pady=(0, 10))
 
-        self.add_section("ТЕКСТ И ИНФОРМАЦИЯ")
+        self.add_section("ТЕКСТОВЫЕ ЭЛЕМЕНТЫ")
 
-        self.add_field("Заголовок", self.title_var)
-        self.add_field("Описание", self.description_var)
-        self.add_field("Дата", self.date_var)
-        self.add_field("Время", self.time_var)
-        self.add_field("Место", self.place_var)
+        names = {
+            "title": "Заголовок",
+            "description": "Описание",
+            "date": "Дата",
+            "time": "Время",
+            "place": "Место",
+        }
 
-        self.add_section("ОФОРМЛЕНИЕ")
+        for key, name in names.items():
+            self.add_field(name, self.variables[key])
 
-        self.add_button(
-            "Цвет фона",
-            self.choose_background_color
-        )
+        self.add_section("ОФОРМЛЕНИЕ ВЫБРАННОГО ЭЛЕМЕНТА")
 
-        self.add_button(
-            "Загрузить фотографию",
-            self.choose_background_image
-        )
-
-        self.add_button(
-            "Цвет заголовка",
-            self.choose_title_color
-        )
-
-        self.add_button(
-            "Цвет основного текста",
-            self.choose_text_color
-        )
-
-        self.add_section("ТИПОГРАФИКА")
-
-        tk.Label(
+        self.element_box = ttk.Combobox(
             self.panel,
-            text="Семейство шрифта",
-            bg="#20232D",
-            fg="white",
-            anchor="w"
-        ).pack(fill="x", padx=20, pady=(5, 3))
+            textvariable=self.selected_element,
+            values=["Верхняя надпись"] + list(names.values()),
+            state="readonly",
+        )
+        self.element_keys = {
+            value: key for key, value in names.items()
+        }
+        self.element_keys["Верхняя надпись"] = "top"
 
-        fonts = sorted(set(tkfont.families(self.window)))
+        self.element_box.pack(fill="x", padx=18, pady=4)
+        self.element_box.bind(
+            "<<ComboboxSelected>>", self.load_element_style
+        )
 
         self.font_box = ttk.Combobox(
             self.panel,
-            textvariable=self.font_family,
-            values=fonts,
-            state="readonly"
+            values=sorted(set(tkfont.families(self.window))),
+            state="readonly",
         )
-
-        self.font_box.pack(
-            fill="x",
-            padx=20,
-            pady=3
-        )
-
+        self.font_box.pack(fill="x", padx=18, pady=4)
         self.font_box.bind(
             "<<ComboboxSelected>>",
-            lambda event: self.update_preview()
+            lambda event: self.change_style(
+                "font", self.font_box.get()
+            ),
+        )
+
+        self.size_var = tk.IntVar(value=30)
+        self.size_box = tk.Spinbox(
+            self.panel,
+            from_=10,
+            to=70,
+            textvariable=self.size_var,
+            command=self.change_size,
+            bg="#343947",
+            fg="white",
+            buttonbackground="#454B5A",
+        )
+        self.size_box.pack(fill="x", padx=18, pady=4)
+        self.size_var.trace_add(
+            "write", lambda *args: self.change_size()
+        )
+
+        self.bold_var = tk.BooleanVar()
+        self.italic_var = tk.BooleanVar()
+        self.underline_var = tk.BooleanVar()
+        self.overstrike_var = tk.BooleanVar()
+
+        self.add_style_checkbox("Жирный", self.bold_var, "bold")
+        self.add_style_checkbox("Курсив", self.italic_var, "italic")
+        self.add_style_checkbox(
+            "Подчёркивание", self.underline_var, "underline"
+        )
+        self.add_style_checkbox(
+            "Зачёркивание", self.overstrike_var, "overstrike"
         )
 
         tk.Label(
             self.panel,
-            text="Размер заголовка",
+            text="ВЫРАВНИВАНИЕ",
             bg="#20232D",
-            fg="white",
-            anchor="w"
-        ).pack(fill="x", padx=20, pady=(10, 3))
+            fg="#E7C77A",
+            font=("Arial", 9, "bold"),
+        ).pack(anchor="w", padx=18, pady=(10, 3))
 
-        size_box = tk.Spinbox(
+        align_frame = tk.Frame(self.panel, bg="#20232D")
+        align_frame.pack(fill="x", padx=18)
+
+        for value, symbol in [
+            ("left", "СЛЕВА"),
+            ("center", "ЦЕНТР"),
+            ("right", "СПРАВА"),
+        ]:
+            tk.Button(
+                align_frame,
+                text=symbol,
+                command=lambda v=value: self.change_style("align", v),
+                bg="#343947",
+                fg="white",
+                relief="flat",
+                font=("Arial", 8),
+            ).pack(side="left", expand=True, fill="x", padx=2)
+
+        # Кнопка цвета — ВНЕ цикла!
+        tk.Button(
             self.panel,
-            from_=14,
-            to=60,
-            textvariable=self.font_size,
-            command=self.update_preview,
+            text="Изменить цвет текста",
+            command=self.choose_element_color,
             bg="#343947",
             fg="white",
-            buttonbackground="#454B5A"
+            relief="flat",
+        ).pack(fill="x", padx=18, pady=5, ipady=4)
+
+        self.add_section("ФОНОВОЕ ИЗОБРАЖЕНИЕ")
+
+        tk.Button(
+            self.panel,
+            text="Загрузить фотографию",
+            command=self.choose_background_image,
+            bg="#343947",
+            fg="white",
+            relief="flat",
+        ).pack(fill="x", padx=18, pady=3, ipady=4)
+
+        zoom_frame = tk.Frame(self.panel, bg="#20232D")
+        zoom_frame.pack(fill="x", padx=18, pady=4)
+
+        tk.Button(
+            zoom_frame,
+            text="− Уменьшить",
+            command=lambda: self.change_zoom(0.9),
+            bg="#343947",
+            fg="white",
+            relief="flat",
+        ).pack(side="left", expand=True, fill="x", padx=2)
+
+        tk.Button(
+            zoom_frame,
+            text="+ Увеличить",
+            command=lambda: self.change_zoom(1.1),
+            bg="#343947",
+            fg="white",
+            relief="flat",
+        ).pack(side="left", expand=True, fill="x", padx=2)
+
+        tk.Button(
+            self.panel,
+            text="Цвет фона / подложки",
+            command=self.choose_background_color,
+            bg="#343947",
+            fg="white",
+            relief="flat",
+        ).pack(fill="x", padx=18, pady=3, ipady=4)
+
+        tk.Label(
+            self.panel,
+            text=(
+                "Для перемещения фотографии зажмите "
+                "правую кнопку мыши на афише."
+            ),
+            bg="#20232D",
+            fg="#A5A8B3",
+            font=("Arial", 8),
+            wraplength=350,
+        ).pack(padx=18, pady=5)
+
+        self.add_section("ЗАВЕРШЕНИЕ")
+
+        tk.Button(
+            self.panel,
+            text="↺  СБРОСИТЬ РАСПОЛОЖЕНИЕ",
+            command=self.reset_positions,
+            bg="#343947",
+            fg="white",
+            relief="flat",
+            font=("Arial", 9, "bold"),
+        ).pack(fill="x", padx=18, pady=5, ipady=5)
+
+        self.ready_button = tk.Button(
+            self.panel,
+            text="✦  ОНА ИДЕАЛЬНА!  ✦",
+            command=self.finish_poster,
+            bg="#E7C77A",
+            fg="#252936",
+            activebackground="#F1D99C",
+            relief="flat",
+            cursor="hand2",
+            font=("Arial", 11, "bold"),
+        )
+        self.ready_button.pack(
+            fill="x", padx=18, pady=10, ipady=9
         )
 
-        size_box.pack(
-            fill="x",
-            padx=20
-        )
-
-        self.font_size.trace_add(
-            "write",
-            lambda *args: self.update_preview()
-        )
-
-        self.font_box.set("Arial")
-
-        self.add_button(
-            "Сбросить расположение",
-            self.reset_positions
-        )
-
+        # ---------- Правая область предпросмотра ----------
         self.preview_area = tk.Frame(
-            self.window,
-            bg="#171A23"
+            self.window, bg="#171A23"
         )
-
         self.preview_area.pack(
-            side="right",
-            fill="both",
-            expand=True
+            side="right", fill="both", expand=True
         )
 
         tk.Label(
@@ -205,8 +341,8 @@ class PosterEditor:
             text="ПРЕДПРОСМОТР АФИШИ",
             bg="#171A23",
             fg="white",
-            font=("Arial", 16, "bold")
-        ).pack(pady=20)
+            font=("Arial", 16, "bold"),
+        ).pack(pady=15)
 
         self.canvas = tk.Canvas(
             self.preview_area,
@@ -214,288 +350,452 @@ class PosterEditor:
             height=self.poster_height,
             bg=self.bg_color,
             highlightthickness=1,
-            highlightbackground="#454B5A"
+            highlightbackground="#454B5A",
         )
-
         self.canvas.pack(pady=5)
 
         tk.Label(
             self.preview_area,
-            text="Перетаскивайте текст мышью, чтобы менять расположение",
+            text=(
+                "Левая кнопка — перемещение текста | "
+                "Правая — перемещение фото"
+            ),
             bg="#171A23",
             fg="#A5A8B3",
-            font=("Arial", 10)
-        ).pack(pady=12)
+            font=("Arial", 9),
+        ).pack(pady=10)
 
+        # Глобальные биндинги для канваса
+        self.canvas.bind(
+            "<ButtonPress-3>", self.move_background_start
+        )
+        self.canvas.bind("<B3-Motion>", self.move_background)
+        self.canvas.tag_bind(
+            "all", "<ButtonPress-1>", self.start_drag
+        )
+        self.canvas.tag_bind("all", "<B1-Motion>", self.drag_item)
+
+        # Первичная отрисовка
         self.update_preview()
+        self.load_element_style()
 
-
-    def add_section(self, text):
-
-        tk.Label(
-            self.panel,
-            text=text,
-            bg="#20232D",
-            fg="#E7C77A",
-            font=("Arial", 10, "bold"),
-            anchor="w"
-        ).pack(
-            fill="x",
-            padx=20,
-            pady=(12, 5)
+    # ------------------------------------------------------------------
+    #  Скролл левой панели
+    # ------------------------------------------------------------------
+    def update_scroll_region(self, event=None):
+        self.panel_canvas.configure(
+            scrollregion=self.panel_canvas.bbox("all")
         )
 
-    def add_field(self, label, variable):
+    def resize_panel(self, event):
+        self.panel_canvas.itemconfigure(
+            self.panel_window, width=event.width
+        )
 
+    def mouse_wheel(self, event):
+    
+        mouse_x = self.window.winfo_pointerx()
+        panel_left = self.panel_container.winfo_rootx()
+        panel_right = panel_left + self.panel_container.winfo_width()
+
+        if not (panel_left <= mouse_x <= panel_right):
+            return
+
+    # Linux: <Button-4> / <Button-5>
+        if getattr(event, "num", None) == 4:
+            delta = -1
+        elif getattr(event, "num", None) == 5:
+            delta = 1
+    # Windows: delta = ±120, macOS: delta = ±1 (маленькие значения)
+        elif getattr(event, "delta", 0):
+            if abs(event.delta) >= 120:
+                delta = -int(event.delta / 120)
+            else:
+                delta = -1 if event.delta > 0 else 1
+        else:
+            return
+
+        self.panel_canvas.yview_scroll(delta, "units")
+
+    # ------------------------------------------------------------------
+    #  Поля ввода
+    # ------------------------------------------------------------------
+    def add_field(self, label, variable):
         tk.Label(
             self.panel,
             text=label,
             bg="#20232D",
             fg="#D1D5DB",
             anchor="w",
-            font=("Arial", 9)
-        ).pack(
-            fill="x",
-            padx=20,
-            pady=(4, 2)
+            font=("Arial", 9),
+        ).pack(fill="x", padx=18, pady=(3, 1))
+
+        field = tk.Frame(self.panel, bg="#20232D", height=30)
+        field.pack(fill="x", padx=18, pady=2)
+        field.pack_propagate(False)
+
+        canvas = tk.Canvas(
+            field, bg="#20232D", highlightthickness=0, height=30
+        )
+        canvas.pack(fill="both", expand=True)
+
+        canvas.bind(
+            "<Configure>",
+            lambda event, c=canvas: self.draw_field_background(
+                c, event.width, event.height
+            ),
         )
 
         entry = tk.Entry(
-            self.panel,
+            canvas,
             textvariable=variable,
-            bg="#343947",
-            fg="white",
-            insertbackground="white",
+            bg="#F4F0E8",
+            fg="#252936",
+            insertbackground="#252936",
             relief="flat",
-            font=("Arial", 10)
+            bd=0,
+            font=("Arial", 9),
         )
 
-        entry.pack(
-            fill="x",
-            padx=20,
-            ipady=6
+        canvas.create_window(
+            10, 3, anchor="nw", width=320, height=23, window=entry
         )
 
-    def add_button(self, text, command):
+    def draw_field_background(self, canvas, width, height):
+        canvas.delete("background")
+        self.rounded_rectangle(
+            canvas, 0, 0, width, height, 12,
+            fill="#F4F0E8", outline="", tags="background",
+        )
+        canvas.tag_lower("background")
 
-        button = tk.Button(
+    def rounded_rectangle(self, canvas, x1, y1, x2, y2, radius, **kwargs):
+        points = [
+            x1 + radius, y1,
+            x2 - radius, y1,
+            x2, y1,
+            x2, y1 + radius,
+            x2, y2 - radius,
+            x2, y2,
+            x2 - radius, y2,
+            x1 + radius, y2,
+            x1, y2,
+            x1, y2 - radius,
+            x1, y1 + radius,
+            x1, y1,
+        ]
+        return canvas.create_polygon(
+            points, smooth=True, splinesteps=24, **kwargs
+        )
+
+    def add_section(self, text):
+        tk.Label(
             self.panel,
             text=text,
-            command=command,
-            bg="#343947",
+            bg="#20232D",
+            fg="#E7C77A",
+            font=("Arial", 9, "bold"),
+            anchor="w",
+        ).pack(fill="x", padx=18, pady=(9, 4))
+
+    def add_style_checkbox(self, text, variable, style_name):
+        tk.Checkbutton(
+            self.panel,
+            text=text,
+            variable=variable,
+            command=lambda: self.change_style(
+                style_name, variable.get()
+            ),
+            bg="#20232D",
             fg="white",
-            activebackground="#50586B",
-            activeforeground="white",
-            relief="flat",
-            cursor="hand2",
-            font=("Arial", 9)
+            activebackground="#20232D",
+            activeforeground="#E7C77A",
+            selectcolor="#343947",
+            font=("Arial", 9),
+        ).pack(anchor="w", padx=18)
+
+    # ------------------------------------------------------------------
+    #  Стили
+    # ------------------------------------------------------------------
+    def get_selected_key(self):
+        return self.element_keys.get(
+            self.selected_element.get(), "title"
         )
 
-        button.pack(
-            fill="x",
-            padx=20,
-            pady=4,
-            ipady=5
+    def load_element_style(self, event=None):
+        key = self.get_selected_key()
+        style = self.styles[key]
+
+        self.font_box.set(style["font"])
+        self.size_var.set(style["size"])
+        self.bold_var.set(style["bold"])
+        self.italic_var.set(style["italic"])
+        self.underline_var.set(style["underline"])
+        self.overstrike_var.set(style["overstrike"])
+
+        # update_preview здесь не нужен (trace на size_var уже вызовет),
+        # но оставим для надёжности
+        self.update_preview()
+
+    def change_style(self, name, value):
+        key = self.get_selected_key()
+        self.styles[key][name] = value
+        self.update_preview()
+
+    def change_size(self):
+        try:
+            size = int(self.size_var.get())
+            if 10 <= size <= 70:
+                self.change_style("size", size)
+        except (ValueError, tk.TclError):
+            pass
+
+    def choose_element_color(self):
+        key = self.get_selected_key()
+        color = colorchooser.askcolor(
+            color=self.styles[key]["color"],
+            title="Цвет выбранного элемента",
         )
+        if color[1]:
+            self.change_style("color", color[1])
 
-
-    def bind_text_changes(self):
-
-        variables = [
-            self.title_var,
-            self.description_var,
-            self.date_var,
-            self.time_var,
-            self.place_var
-        ]
-
-        for variable in variables:
-
-            variable.trace_add(
-                "write",
-                lambda *args: self.update_preview()
-            )
-
-    def update_preview(self):
-
-        if not hasattr(self, "canvas"):
-            return
-
-        self.canvas.delete("all")
-
-        if self.background_image is not None:
-
-            image = ImageOps.fit(
-                self.background_image.convert("RGB"),
-                (self.poster_width, self.poster_height),
-                method=Image.Resampling.LANCZOS
-            )
-
-            self.background_photo = ImageTk.PhotoImage(
-                image
-            )
-
-            self.canvas.create_image(
-                0,
-                0,
-                anchor="nw",
-                image=self.background_photo
-            )
-
-        else:
-
-            self.canvas.configure(bg=self.bg_color)
-
-        elements = {
-            "top": ("TOP SECRET", self.title_color, 17, True),
-            "title": (self.title_var.get(), self.title_color,
-                      self.font_size.get(), True),
-            "description": (self.description_var.get(),
-                            self.text_color, 17, False),
-            "date": (self.date_var.get(), self.text_color, 16, True),
-            "time": (self.time_var.get(), self.text_color, 16, False),
-            "place": (self.place_var.get(), self.text_color, 15, False)
-        }
-
-        for name, data in elements.items():
-
-            text, color, size, bold = data
-
-            font_style = "bold" if bold else "normal"
-
-            font = (
-                self.font_family.get(),
-                size,
-                font_style
-            )
-
-            x, y = self.positions[name]
-
-            item = self.canvas.create_text(
-                x,
-                y,
-                text=text,
-                fill=color,
-                font=font,
-                width=350,
-                justify="center",
-                tags=(name,)
-            )
-
-            self.canvas.tag_bind(
-                item,
-                "<ButtonPress-1>",
-                lambda event, item_id=item:
-                    self.start_drag(event, item_id)
-            )
-
-            self.canvas.tag_bind(
-                item,
-                "<B1-Motion>",
-                lambda event, item_id=item:
-                    self.drag_item(event, item_id)
-            )
-
-
+    # ------------------------------------------------------------------
+    #  Фон
+    # ------------------------------------------------------------------
     def choose_background_color(self):
-
         color = colorchooser.askcolor(
-            title="Выберите цвет фона",
-            color=self.bg_color
+            color=self.bg_color, title="Цвет фона"
         )
-
         if color[1]:
-
             self.bg_color = color[1]
-            self.background_image = None
-
             self.update_preview()
-
-    def choose_title_color(self):
-
-        color = colorchooser.askcolor(
-            title="Цвет заголовка",
-            color=self.title_color
-        )
-
-        if color[1]:
-
-            self.title_color = color[1]
-            self.update_preview()
-
-    def choose_text_color(self):
-
-        color = colorchooser.askcolor(
-            title="Цвет основного текста",
-            color=self.text_color
-        )
-
-        if color[1]:
-
-            self.text_color = color[1]
-            self.update_preview()
-
 
     def choose_background_image(self):
-
         path = filedialog.askopenfilename(
             title="Выберите фотографию",
             filetypes=[
                 ("Изображения", "*.png *.jpg *.jpeg *.webp *.bmp")
-            ]
+            ],
         )
-
         if path:
-
             try:
-
-                self.background_image = Image.open(path)
+                self.background_image = Image.open(path).convert("RGB")
+                self.bg_zoom = 1.0
+                self.bg_offset = None
                 self.update_preview()
-
             except Exception as error:
-
                 messagebox.showerror(
                     "Ошибка",
-                    f"Не удалось открыть изображение:\n{error}"
+                    f"Не удалось открыть фотографию:\n{error}",
                 )
 
+    def change_zoom(self, factor):
+        if self.background_image is None:
+            messagebox.showinfo(
+                "Фон", "Сначала загрузите фотографию."
+            )
+            return
 
-    def start_drag(self, event, item_id):
+        # страховка на случай, если offset ещё не инициализирован
+        if self.bg_offset is None:
+            width, height = self.get_background_size()
+            self.bg_offset = [
+                (self.poster_width - width) / 2,
+                (self.poster_height - height) / 2,
+            ]
 
-        self.drag_item_id = item_id
+        old_width, old_height = self.get_background_size()
+        center_x = self.bg_offset[0] + old_width / 2
+        center_y = self.bg_offset[1] + old_height / 2
 
-        self.last_x = event.x
-        self.last_y = event.y
+        self.bg_zoom = max(0.2, min(5.0, self.bg_zoom * factor))
 
-    def drag_item(self, event, item_id):
+        new_width, new_height = self.get_background_size()
+        self.bg_offset = [
+            center_x - new_width / 2,
+            center_y - new_height / 2,
+        ]
+
+        self.update_preview()
+
+    def get_background_size(self):
+        image_width, image_height = self.background_image.size
+        base_scale = max(
+            self.poster_width / image_width,
+            self.poster_height / image_height,
+        )
+        width = int(image_width * base_scale * self.bg_zoom)
+        height = int(image_height * base_scale * self.bg_zoom)
+        return width, height
+
+    def move_background_start(self, event):
+        if self.background_image is None:
+            return
+        if self.bg_offset is None:
+            width, height = self.get_background_size()
+            self.bg_offset = [
+                (self.poster_width - width) / 2,
+                (self.poster_height - height) / 2,
+            ]
+        self.bg_drag_start = (event.x, event.y)
+
+    def move_background(self, event):
+        if (
+            self.background_image is None
+            or self.bg_drag_start is None
+            or self.background_item_id is None
+        ):
+            return
+
+        dx = event.x - self.bg_drag_start[0]
+        dy = event.y - self.bg_drag_start[1]
+
+        self.bg_offset[0] += dx
+        self.bg_offset[1] += dy
+
+        self.canvas.move(self.background_item_id, dx, dy)
+        self.bg_drag_start = (event.x, event.y)
+
+    # ------------------------------------------------------------------
+    #  Отрисовка
+    # ------------------------------------------------------------------
+    def bind_text_changes(self):
+        for variable in self.variables.values():
+            variable.trace_add(
+                "write", lambda *args: self.update_preview()
+            )
+
+    def update_preview(self):
+        if not hasattr(self, "canvas"):
+            return
+
+        self.canvas.delete("all")
+        self.canvas.configure(bg=self.bg_color)
+
+        if self.background_image is not None:
+            width, height = self.get_background_size()
+
+            if self.bg_offset is None:
+                self.bg_offset = [
+                    (self.poster_width - width) / 2,
+                    (self.poster_height - height) / 2,
+                ]
+
+            image = self.background_image.resize(
+                (width, height), Image.Resampling.LANCZOS
+            )
+            self.background_photo = ImageTk.PhotoImage(image)
+
+            self.background_item_id = self.canvas.create_image(
+                self.bg_offset[0],
+                self.bg_offset[1],
+                anchor="nw",
+                image=self.background_photo,
+                tags="background",
+            )
+
+        for key, variable in self.variables.items():
+            style = self.styles[key]
+
+            font = tkfont.Font(
+                root=self.window,
+                family=style["font"],
+                size=style["size"],
+                weight="bold" if style["bold"] else "normal",
+                slant="italic" if style["italic"] else "roman",
+                underline=style["underline"],
+                overstrike=style["overstrike"],
+            )
+
+            x, y = self.positions[key]
+
+            anchor = {
+                "left": "w",
+                "center": "center",
+                "right": "e",
+            }[style["align"]]
+
+            self.canvas.create_text(
+                x,
+                y,
+                text=variable.get(),
+                fill=style["color"],
+                font=font,
+                anchor=anchor,
+                width=380,
+                justify=style["align"],
+                tags=(key,),
+            )
+
+    # ------------------------------------------------------------------
+    #  Перетаскивание текста
+    # ------------------------------------------------------------------
+    def start_drag(self, event):
+        item = self.canvas.find_closest(event.x, event.y)
+        if not item:
+            return
+        item = item[0]
+        tags = self.canvas.gettags(item)
+
+    # 1. Сначала проверяем текстовые элементы (у них приоритет)
+        for key in self.variables:
+            if key in tags:
+                self.drag_item_id = item
+                self.drag_key = key
+                self.last_x = event.x
+                self.last_y = event.y
+                return
+
+    # 2. Если текст не попал — проверяем фоновое фото
+        if item == self.background_item_id:
+            self.drag_item_id = item
+            self.drag_key = "__background__"
+            self.last_x = event.x
+            self.last_y = event.y
+            return
+
+        self.drag_item_id = None
+        self.drag_key = None
+
+    def drag_item(self, event):
+        if self.drag_item_id is None:
+            return
 
         dx = event.x - self.last_x
         dy = event.y - self.last_y
 
-        self.canvas.move(item_id, dx, dy)
+        self.canvas.move(self.drag_item_id, dx, dy)
+
+        if self.drag_key == "__background__":
+        # Сохраняем позицию фона, чтобы она не сбрасывалась при перерисовке
+            if self.bg_offset is not None:
+                self.bg_offset[0] += dx
+                self.bg_offset[1] += dy
+        elif self.drag_key in self.positions:
+            self.positions[self.drag_key] = list(
+                self.canvas.coords(self.drag_item_id)
+            )
 
         self.last_x = event.x
         self.last_y = event.y
 
-        coordinates = self.canvas.coords(item_id)
-
-        for name in self.positions:
-
-            if self.canvas.gettags(item_id)[0] == name:
-
-                self.positions[name] = coordinates
-
-                break
-
     def reset_positions(self):
-
         self.positions = {
-            "top": [210, 65],
-            "title": [210, 160],
-            "description": [210, 250],
-            "date": [210, 365],
-            "time": [210, 410],
-            "place": [210, 480]
+            key: value.copy()
+            for key, value in self.default_positions.items()
         }
-
+        self.bg_zoom = 1.0
+        self.bg_offset = None
         self.update_preview()
+        messagebox.showinfo(
+            "Расположение",
+            "Положение элементов и масштаб фотографии сброшены!",
+        )
+
+    def finish_poster(self):
+        messagebox.showinfo(
+            "Бюро странных заказов",
+            "✦ ОНА ИДЕАЛЬНА! ✦\n\n"
+            "Ваша афиша готова!\n"
+            "Теперь можно переходить к сохранению и экспорту.",
+        )
