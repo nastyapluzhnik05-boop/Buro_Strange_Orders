@@ -6,6 +6,5 @@ poster_data = {
     "place": "",
     "audience": "",
     "style": "",
-    "template": "secret",
-    "design": {}
+    "template": "secret"
 }
