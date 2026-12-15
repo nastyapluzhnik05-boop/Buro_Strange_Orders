@@ -10,3 +10,4 @@ __pycache__/
 *.log
 chat_history.txt
 knowledge_base.db*
+test_*
