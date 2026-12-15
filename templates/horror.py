@@ -3,34 +3,51 @@
 TEMPLATE = {
     "name": "Ночная история",
     "id": "horror",
-
-    # Цветовая палитра
-    "background": "#171313",
-    "text_color": "#F2E8E8",
-    "accent_color": "#B32635",
-
-    # Дополнительный цвет
-    "secondary_color": "#6B2029",
-
-    # Декоративные элементы
+    "palette": {
+        "background_base": [7, 5, 8],
+        "background_glow": [55, 3, 13],
+        "scratch_dark": [0, 0, 0, 55],
+        "scratch_red_light": [115, 12, 25, 28],
+        "scratch_red": [180, 20, 35, 20],
+        "blood_splash": [125, 0, 18],
+        "blood_drip": [145, 0, 20, 235],
+        "blood_spray_line": [145, 0, 20, 170],
+        "blood_top_drip": [115, 0, 17, 235],
+        "blood_line": [100, 0, 15, 150],
+        "frame_outer": [135, 18, 32, 190],
+        "frame_inner": [90, 12, 24, 150],
+        "frame_scratch": [190, 25, 40, 95],
+        "text_top": [190, 150, 145, 230],
+        "text_title": [218, 25, 42, 255],
+        "text_subtitle": [190, 160, 155, 240],
+        "center_glow": [35, 0, 8, 85],
+        "center_outline": [100, 0, 15, 75],
+        "circle": [115, 0, 20, 180],
+        "pentagram_glow": [100, 0, 15, 100],
+        "pentagram": [190, 12, 35, 240],
+        "inner_circle": [100, 0, 18, 130],
+        "description_background": [5, 2, 5, 220],
+        "description_border": [115, 8, 22, 190],
+        "description_text": [220, 205, 195, 255],
+        "date_text": [205, 35, 48, 255],
+        "place_text": [185, 165, 155, 255],
+        "footer_text": [115, 85, 85, 230],
+        "shadow": [0, 0, 0, 230],
+        "text_stroke": [35, 0, 5, 255],
+        "title_scratch": [20, 0, 3, 120],
+        "separator": [135, 20, 32, 190],
+    },
     "decoration": {
         "top_label": "AFTER DARK",
         "bottom_label": "DON'T BE AFRAID OF THE DARK",
         "border": True,
         "shapes": True,
     },
-
-    # Размер афиши
-    "size": {
-        "width": 600,
-        "height": 900,
-    },
-
-    # Расположение элементов
+    "size": {"width": 600, "height": 900},
     "positions": {
         "title": [50, 200],
         "description": [50, 400],
         "date": [50, 600],
         "place": [50, 680],
-    }
+    },
 }
