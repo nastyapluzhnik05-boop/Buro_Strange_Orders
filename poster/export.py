@@ -3,20 +3,24 @@ from pathlib import Path
 import random
 import math
 
-from templates import get_template
+try:
+    from templates import get_template
+except ImportError:
+    from ..templates import get_template
 
 
 # ==========================================
 # ЦВЕТОВАЯ ПАЛИТРА
 # ==========================================
 
-BG_TOP = "#171B17"
-BG_BOTTOM = "#25291D"
-GOLD = "#B5A16B"
-LIGHT_GOLD = "#D5C69B"
-MUTED_GOLD = "#756B4B"
-PANEL = "#20251E"
-WHITE = "#E4DEC9"
+SECRET_PALETTE = get_template("secret")["palette"]
+BG_TOP = SECRET_PALETTE["background_top"]
+BG_BOTTOM = SECRET_PALETTE["background_bottom"]
+GOLD = SECRET_PALETTE["gold"]
+LIGHT_GOLD = SECRET_PALETTE["light_gold"]
+MUTED_GOLD = SECRET_PALETTE["muted_gold"]
+PANEL = SECRET_PALETTE["panel"]
+WHITE = SECRET_PALETTE["white"]
 
 
 # ==========================================
@@ -24,17 +28,26 @@ WHITE = "#E4DEC9"
 # ==========================================
 
 def load_font(size, bold=False, style="body"):
+    """Загружает шрифт для афиши «Секретное досье»."""
     if style == "title":
-        path = "C:/Windows/Fonts/impact.ttf"
+        windows_path = Path("C:/Windows/Fonts/impact.ttf")
+        fallback_path = Path("/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf")
     elif bold:
-        path = "C:/Windows/Fonts/arialbd.ttf"
+        windows_path = Path("C:/Windows/Fonts/arialbd.ttf")
+        fallback_path = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
     else:
-        path = "C:/Windows/Fonts/arial.ttf"
+        windows_path = Path("C:/Windows/Fonts/arial.ttf")
+        fallback_path = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
 
-    if not Path(path).exists():
-        path = "C:/Windows/Fonts/arial.ttf"
+    # Сначала используем исходные шрифты Windows, как в первоначальном проекте.
+    if windows_path.exists():
+        return ImageFont.truetype(str(windows_path), size)
 
-    return ImageFont.truetype(path, size)
+    # Запасной вариант для запуска на Linux/macOS. PixelifySans здесь не используется.
+    if fallback_path.exists():
+        return ImageFont.truetype(str(fallback_path), size)
+
+    return ImageFont.load_default()
 
 
 # ==========================================
@@ -313,27 +326,25 @@ def create_retro_poster(poster_data, output_path):
     """Создаёт пастельную 8-bit афишу на сплошном лавандовом фоне."""
 
     width, height = 600, 900
-    BLACK_PLUM = "#241044"
-    DEEP_PLUM = "#32145B"
-    DEEPER_PLUM = "#29104D"
-    LAVENDER_TOP = "#8E55CF"
-    LAVENDER_BOTTOM = "#C17BE5"
-    LAVENDER_LIGHT = "#DDBCF8"
-    MINT = "#65E6CC"
-    PINK = "#FF79C8"
-    YELLOW = "#FFE66D"
-    CREAM = "#FFF4DF"
-    CLOUD = "#E8CCFF"
-    CLOUD_SHADE = "#B88BEA"
+    palette = get_template("retro")["palette"]
+    BLACK_PLUM = palette["black_plum"]
+    DEEP_PLUM = palette["deep_plum"]
+    DEEPER_PLUM = palette["deeper_plum"]
+    LAVENDER_TOP = palette["lavender_top"]
+    LAVENDER_BOTTOM = palette["lavender_bottom"]
+    LAVENDER_LIGHT = palette["lavender_light"]
+    MINT = palette["mint"]
+    PINK = palette["pink"]
+    YELLOW = palette["yellow"]
+    CREAM = palette["cream"]
+    CLOUD = palette["cloud"]
+    CLOUD_SHADE = palette["cloud_shade"]
 
     # Весь фон создаётся программно через Pillow — никаких PNG-файлов рядом не нужно.
     image = Image.new("RGB", (width, height))
     bg_draw = ImageDraw.Draw(image)
     gradient_stops = [
-        (0.00, (91, 39, 181)),
-        (0.42, (133, 69, 204)),
-        (0.72, (174, 103, 222)),
-        (1.00, (224, 132, 235)),
+        (stop[0], tuple(stop[1])) for stop in palette["gradient_stops"]
     ]
     for yy in range(height):
         t = yy / max(1, height - 1)
@@ -562,6 +573,7 @@ def create_horror_poster(poster_data, output_path):
     """Создаёт кинематографичную хоррор-афишу средствами Pillow."""
 
     width, height = 600, 900
+    palette = get_template("horror")["palette"]
     image = Image.new("RGB", (width, height))
     pixels = image.load()
 
@@ -572,8 +584,8 @@ def create_horror_poster(poster_data, output_path):
             ny = (y - height * 0.48) / (height * 0.72)
             glow = max(0.0, 1.0 - (nx * nx + ny * ny) ** 0.5)
             vignette = min(1.0, ((x - width/2)**2 + (y-height/2)**2)**0.5 / 650)
-            base = (7, 5, 8)
-            red = (55, 3, 13)
+            base = tuple(palette["background_base"])
+            red = tuple(palette["background_glow"])
             amount = glow * 0.72
             pixels[x, y] = tuple(
                 max(0, min(255, int(base[i] * (1-amount) + red[i] * amount - vignette * 5)))
@@ -581,13 +593,15 @@ def create_horror_poster(poster_data, output_path):
             )
 
     draw = ImageDraw.Draw(image, "RGBA")
+    palette = get_template("horror")["palette"]
+    rgba = lambda key: tuple(palette[key])
     rng = random.Random(666)
 
     # Шум/царапины на фоне.
     for _ in range(950):
         x, y = rng.randrange(width), rng.randrange(height)
         length = rng.randint(2, 22)
-        shade = rng.choice([(115, 12, 25, 28), (180, 20, 35, 20), (0, 0, 0, 55)])
+        shade = rng.choice([rgba("scratch_red_light"), rgba("scratch_red"), rgba("scratch_dark")])
         draw.line((x, y, x + rng.randint(-2, 2), y + length), fill=shade, width=1)
 
     # Кровавые брызги по периметру.
@@ -595,10 +609,10 @@ def create_horror_poster(poster_data, output_path):
         x = rng.choice([rng.randint(12, 105), rng.randint(495, 588), rng.randint(20, 580)])
         y = rng.choice([rng.randint(25, 170), rng.randint(720, 870), rng.randint(180, 700)])
         r = rng.randint(2, 10)
-        draw.ellipse((x-r, y-r, x+r, y+r), fill=(125, 0, 18, rng.randint(90, 220)))
+        draw.ellipse((x-r, y-r, x+r, y+r), fill=(*palette["blood_splash"], rng.randint(90, 220)))
         if rng.random() < 0.35:
             draw.line((x, y+r, x+rng.randint(-5, 5), y+r+rng.randint(8, 28)),
-                      fill=(145, 0, 20, 170), width=rng.randint(1, 3))
+                      fill=rgba("blood_spray_line"), width=rng.randint(1, 3))
 
     # Потёки крови, свисающие с верхнего края.
     for x in [48, 105, 178, 392, 470, 535, 565]:
@@ -606,28 +620,28 @@ def create_horror_poster(poster_data, output_path):
         length = rng.randint(35, 115)
         top = rng.randint(0, 22)
         draw.rounded_rectangle((x, top, x+w, top+length), radius=w//2,
-                               fill=(115, 0, 17, 235))
+                               fill=rgba("blood_top_drip"))
         draw.ellipse((x, top+length-5, x+w, top+length+8),
-                     fill=(145, 0, 20, 235))
+                     fill=rgba("blood_drip"))
 
     # Кровавые разводы внизу.
     for x in range(0, width, 5):
         if rng.random() < 0.24:
             length = rng.randint(5, 36)
             draw.line((x, height-1, x+rng.randint(-4, 4), height-length),
-                      fill=(100, 0, 15, 150), width=rng.randint(1, 4))
+                      fill=rgba("blood_line"), width=rng.randint(1, 4))
 
     # Рваная двойная рамка.
-    draw.rectangle((17, 17, width-17, height-17), outline=(135, 18, 32, 190), width=2)
-    draw.rectangle((25, 25, width-25, height-25), outline=(90, 12, 24, 150), width=1)
+    draw.rectangle((17, 17, width-17, height-17), outline=rgba("frame_outer"), width=2)
+    draw.rectangle((25, 25, width-25, height-25), outline=rgba("frame_inner"), width=1)
     for _ in range(65):
         x = rng.choice([rng.randint(18, 38), rng.randint(width-38, width-18)])
         y = rng.randint(20, height-20)
         draw.line((x, y, x+rng.randint(-5, 5), y+rng.randint(2, 18)),
-                  fill=(190, 25, 40, 95), width=1)
+                  fill=rgba("frame_scratch"), width=1)
 
     # Шрифт: положи свой файл в fonts/Horror.ttf или fonts/horror.ttf.
-    root = Path(__file__).resolve().parent
+    root = Path(__file__).resolve().parent.parent
     font_candidates = [
         root / "fonts" / "Horror.ttf",
         root / "fonts" / "horror.ttf",
@@ -636,7 +650,23 @@ def create_horror_poster(poster_data, output_path):
     ]
     font_path = next((p for p in font_candidates if p.exists()), None)
 
-    def get_horror_font(size):
+    def get_horror_font(size, text=""):
+        text = str(text)
+        has_cyrillic = any("\u0400" <= char <= "\u04ff" for char in text)
+
+        if has_cyrillic:
+            # Horror.ttf не поддерживает кириллицу. Для русского текста
+            # используем обычный жирный шрифт, а не пиксельный PixelifySans.
+            cyrillic_candidates = [
+                Path("C:/Windows/Fonts/arialbd.ttf"),
+                Path("C:/Windows/Fonts/arial.ttf"),
+                Path("/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf"),
+                Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+            ]
+            cyrillic_path = next((p for p in cyrillic_candidates if p.exists()), None)
+            if cyrillic_path:
+                return ImageFont.truetype(str(cyrillic_path), size)
+
         if font_path:
             return ImageFont.truetype(str(font_path), size)
         return ImageFont.load_default()
@@ -644,26 +674,26 @@ def create_horror_poster(poster_data, output_path):
     def fit(text, max_width, start, minimum=18):
         size = start
         while size > minimum:
-            f = get_horror_font(size)
+            f = get_horror_font(size, text)
             if draw.textbbox((0, 0), str(text), font=f)[2] <= max_width:
                 return f
             size -= 2
-        return get_horror_font(minimum)
+        return get_horror_font(minimum, text)
 
     def centered(y, text, font, fill, shadow=True):
         text = str(text)
         box = draw.textbbox((0, 0), text, font=font, stroke_width=1)
         x = (width - (box[2]-box[0])) // 2 - box[0]
         if shadow:
-            draw.text((x+4, y+5), text, font=font, fill=(0, 0, 0, 230),
-                      stroke_width=3, stroke_fill=(0, 0, 0, 230))
+            draw.text((x+4, y+5), text, font=font, fill=rgba("shadow"),
+                      stroke_width=3, stroke_fill=rgba("shadow"))
         draw.text((x, y), text, font=font, fill=fill,
-                  stroke_width=1, stroke_fill=(35, 0, 5, 255))
+                  stroke_width=1, stroke_fill=rgba("text_stroke"))
 
     # Верхняя служебная строка.
     top_font = get_horror_font(15)
     centered(105, "A NIGHTMARE YOU CANNOT ESCAPE", top_font, (190, 150, 145, 230), False)
-    draw.line((95, 137, 505, 137), fill=(135, 20, 32, 190), width=1)
+    draw.line((95, 137, 505, 137), fill=rgba("separator"), width=1)
 
     # Основной заголовок.
     title = str(poster_data.get("title", "НЕ ОГЛЯДЫВАЙСЯ")).strip().upper()
@@ -674,13 +704,13 @@ def create_horror_poster(poster_data, output_path):
         x = rng.randint(55, 545)
         y = rng.randint(180, 265)
         draw.line((x, y, x+rng.randint(2, 20), y+rng.randint(-3, 3)),
-                  fill=(20, 0, 3, 120), width=1)
+                  fill=rgba("title_scratch"), width=1)
 
     subtitle = str(poster_data.get("subtitle", "THE NIGHT IS HUNGRY")).upper()
     centered(280, subtitle, fit(subtitle, 500, 22, 14), (190, 160, 155, 240), False)
 
     # Центральная тёмная зона с красным ореолом.
-    draw.ellipse((105, 340, 495, 690), fill=(35, 0, 8, 85), outline=(100, 0, 15, 75), width=2)
+    draw.ellipse((105, 340, 495, 690), fill=rgba("center_glow"), outline=rgba("center_outline"), width=2)
 
     # ПЕНТАГРАММА
     cx, cy = 300, 510
@@ -691,7 +721,7 @@ def create_horror_poster(poster_data, output_path):
     draw.ellipse(
         (cx-outer_radius-12, cy-outer_radius-12,
         cx+outer_radius+12, cy+outer_radius+12),
-        outline=(115, 0, 20, 180),
+        outline=rgba("circle"),
         width=3
     )
 
@@ -711,19 +741,19 @@ def create_horror_poster(poster_data, output_path):
     for i in range(len(star_order)-1):
         p1 = points[star_order[i]]
         p2 = points[star_order[i+1]]
-        draw.line((p1, p2), fill=(100, 0, 15, 100), width=12)
+        draw.line((p1, p2), fill=rgba("pentagram_glow"), width=12)
 
     # Основные линии пентаграммы
     for i in range(len(star_order)-1):
         p1 = points[star_order[i]]
         p2 = points[star_order[i+1]]
-        draw.line((p1, p2), fill=(190, 12, 35, 240), width=4)
+        draw.line((p1, p2), fill=rgba("pentagram"), width=4)
 
     # Дополнительный внутренний круг
     draw.ellipse(
         (cx-outer_radius+15, cy-outer_radius+15,
         cx+outer_radius-15, cy+outer_radius-15),
-        outline=(100, 0, 18, 130),
+        outline=rgba("inner_circle"),
         width=1
     )
 
@@ -732,21 +762,22 @@ def create_horror_poster(poster_data, output_path):
     desc_font = fit(description, 490, 23, 15)
     desc_box = draw.textbbox((0, 0), description, font=desc_font)
     desc_w = desc_box[2] - desc_box[0]
-    draw.rounded_rectangle((45, 700, 555, 755), radius=3, fill=(5, 2, 5, 220),
-                           outline=(115, 8, 22, 190), width=1)
+    draw.rounded_rectangle((45, 700, 555, 755), radius=3, fill=rgba("description_background"),
+                           outline=rgba("description_border"), width=1)
     draw.text(((width-desc_w)//2, 716), description, font=desc_font,
-              fill=(220, 205, 195, 255))
+              fill=rgba("description_text"))
 
     # Дата, время и место.
     date = str(poster_data.get("date", "31 ОКТЯБРЯ")).upper()
     time = str(poster_data.get("time", "23:59"))
     place = str(poster_data.get("place", "МЕСТО НЕ УКАЗАНО")).upper()
-    info_font = get_horror_font(20)
-    centered(780, f"{date}  •  {time}", info_font, (205, 35, 48, 255), False)
+    info_text = f"{date}  •  {time}"
+    info_font = get_horror_font(20, info_text)
+    centered(780, info_text, info_font, (205, 35, 48, 255), False)
     centered(815, place, fit(place, 480, 18, 13), (185, 165, 155, 255), False)
 
     # Финальная надпись и капли.
-    centered(850, "NO ONE WILL HEAR YOU SCREAM", get_horror_font(13),
+    centered(850, "NO ONE WILL HEAR YOU SCREAM", get_horror_font(13, "NO ONE WILL HEAR YOU SCREAM"),
              (115, 85, 85, 230), False)
 
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
@@ -754,22 +785,9 @@ def create_horror_poster(poster_data, output_path):
     return output_path
 
 
-def create_poster(poster_data, output_path="poster.png"):
-
-    # HORROR — отдельный стиль, не требующий изменений в templates.py.
-    if poster_data.get("template") == "horror":
-        return create_horror_poster(poster_data, output_path)
-
-    template = get_template(
-        poster_data.get("template", "secret")
-    )
-
-    # Если выбран Retro — создаём пиксельную афишу
-    if template["id"] == "retro":
-        return create_retro_poster(
-            poster_data,
-            output_path
-        )
+def create_secret_poster(poster_data, output_path="poster.png"):
+    """Создаёт афишу в стиле «Секретное досье»."""
+    template = get_template("secret")
 
     width = template["size"]["width"]
     height = template["size"]["height"]
@@ -992,3 +1010,29 @@ def create_poster(poster_data, output_path="poster.png"):
     image.save(output_path, format="PNG")
 
     return output_path
+
+
+def create_poster(poster_data, output_path="poster.png"):
+    """
+    Выбирает оформление по полю poster_data["template"]
+    и сохраняет готовую афишу.
+    """
+    if not isinstance(poster_data, dict):
+        raise TypeError("poster_data должен быть словарём.")
+
+    template_id = poster_data.get("template") or "secret"
+    template = get_template(template_id)
+
+    renderers = {
+        "secret": create_secret_poster,
+        "retro": create_retro_poster,
+        "horror": create_horror_poster,
+    }
+
+    renderer = renderers.get(template["id"])
+    if renderer is None:
+        raise ValueError(
+            f"Для шаблона '{template_id}' пока нет функции отрисовки."
+        )
+
+    return renderer(poster_data, output_path)
