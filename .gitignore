@@ -10,4 +10,5 @@ __pycache__/
 *.log
 chat_history.txt
 knowledge_base.db*
-test*.py
+test*
+__init__.py

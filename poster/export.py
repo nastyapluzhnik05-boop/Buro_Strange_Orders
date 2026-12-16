@@ -1,4 +1,4 @@
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageColor
 from pathlib import Path
 import random
 import math
@@ -7,6 +7,22 @@ try:
     from templates import get_template
 except ImportError:
     from ..templates import get_template
+
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+GALLERY_DIR = PROJECT_ROOT / "projects" / "gallery"
+
+
+def _resolve_output_path(output_path=None):
+    """Возвращает абсолютный путь PNG; по умолчанию — папка галереи."""
+    if output_path is None:
+        output_path = GALLERY_DIR / "poster.png"
+    path = Path(output_path).expanduser()
+    if not path.is_absolute():
+        path = PROJECT_ROOT / path
+    path = path.resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
 
 
 # ==========================================
@@ -58,8 +74,9 @@ def create_gradient(width, height):
     image = Image.new("RGB", (width, height))
     draw = ImageDraw.Draw(image)
 
-    top = (23, 27, 23)
-    bottom = (39, 42, 29)
+    # Цвета берутся из общего шаблона, а не дублируются отдельно.
+    top = ImageColor.getrgb(BG_TOP)
+    bottom = ImageColor.getrgb(BG_BOTTOM)
 
     for y in range(height):
         ratio = y / height
@@ -323,10 +340,13 @@ def draw_centered_text(draw, y, text, font, color, width=600):
 
 
 def create_retro_poster(poster_data, output_path):
+    output_path = _resolve_output_path(output_path)
     """Создаёт пастельную 8-bit афишу на сплошном лавандовом фоне."""
 
-    width, height = 600, 900
-    palette = get_template("retro")["palette"]
+    template = get_template("retro")
+    width = template["size"]["width"]
+    height = template["size"]["height"]
+    palette = template["palette"]
     BLACK_PLUM = palette["black_plum"]
     DEEP_PLUM = palette["deep_plum"]
     DEEPER_PLUM = palette["deeper_plum"]
@@ -570,10 +590,13 @@ def create_retro_poster(poster_data, output_path):
 # ==========================================
 
 def create_horror_poster(poster_data, output_path):
+    output_path = _resolve_output_path(output_path)
     """Создаёт кинематографичную хоррор-афишу средствами Pillow."""
 
-    width, height = 600, 900
-    palette = get_template("horror")["palette"]
+    template = get_template("horror")
+    width = template["size"]["width"]
+    height = template["size"]["height"]
+    palette = template["palette"]
     image = Image.new("RGB", (width, height))
     pixels = image.load()
 
@@ -786,6 +809,7 @@ def create_horror_poster(poster_data, output_path):
 
 
 def create_secret_poster(poster_data, output_path="poster.png"):
+    output_path = _resolve_output_path(output_path)
     """Создаёт афишу в стиле «Секретное досье»."""
     template = get_template("secret")
 
@@ -1012,7 +1036,7 @@ def create_secret_poster(poster_data, output_path="poster.png"):
     return output_path
 
 
-def create_poster(poster_data, output_path="poster.png"):
+def create_poster(poster_data, output_path=None):
     """
     Выбирает оформление по полю poster_data["template"]
     и сохраняет готовую афишу.
@@ -1036,3 +1060,11 @@ def create_poster(poster_data, output_path="poster.png"):
         )
 
     return renderer(poster_data, output_path)
+
+
+def save_to_gallery(poster_data, filename="poster.png"):
+    """Создаёт PNG в projects/gallery и возвращает путь к нему."""
+    safe_name = Path(filename).name
+    if not safe_name.lower().endswith(".png"):
+        safe_name += ".png"
+    return create_poster(poster_data, GALLERY_DIR / safe_name)
