@@ -1,8 +1,7 @@
 
 import tkinter as tk
-from tkinter import font
-from interface.editor import PosterEditor
-
+from tkinter import font, messagebox
+from interface.chat_window import ChatWindow
 
 class MainWindow:
 
@@ -107,8 +106,8 @@ class MainWindow:
         ).pack(pady=12)
 
         self.create_rounded_button(
-            text="✦   ОТКРЫТЬ РЕДАКТОР АФИШИ   ✦",
-            command=self.open_editor
+            text="✦   ОБСУДИТЬ МОЮ ЗАЯВКУ   ✦",
+            command=self.open_chat
         )
 
         tk.Label(
@@ -198,38 +197,26 @@ class MainWindow:
         button_canvas.bind("<Leave>", on_leave)
         button_canvas.bind("<Button-1>", on_click)
 
-        button_canvas.tag_bind(
-            label,
-            "<Button-1>",
-            on_click
-        )
+    def open_chat(self):
 
-        button_canvas.tag_bind(
-            background,
-            "<Button-1>",
-            on_click
-        )
-
-
-    def open_editor(self):
-
+    # Получаем текст из поля заявки
         request = self.request_text.get(
             "1.0",
             "end-1c"
         ).strip()
 
-        poster_data = {
-            "title": "НОЧНАЯ ИГРА",
-            "description": "Секретный турнир по настольным играм",
-            "date": "Пятница",
-            "time": "22:00",
-            "place": "Штаб организаторов"
-        }
+    # Проверяем, написал ли пользователь что-нибудь
+        if not request:
 
-        if request:
-            poster_data["original_request"] = request
+            messagebox.showwarning(
+                "Бюро странных заказов",
+                "Пожалуйста, сначала напишите вашу заявку!"
+            )
 
-        PosterEditor(self.root, poster_data)
+            return
+
+    # Открываем чат и передаём первоначальное сообщение
+        ChatWindow(self.root, request)
 
 
 if __name__ == "__main__":
