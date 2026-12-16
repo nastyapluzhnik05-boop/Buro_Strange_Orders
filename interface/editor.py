@@ -94,6 +94,7 @@ class PosterEditor:
             bg="#20232D",
             highlightthickness=0,
             width=380,
+            yscrollincrement=30,
         )
         self.panel_canvas.pack(side="left", fill="both", expand=True)
 
@@ -117,7 +118,6 @@ class PosterEditor:
 
         self.panel.bind("<Configure>", self.update_scroll_region)
         self.panel_canvas.bind("<Configure>", self.resize_panel)
-        self.panel_canvas.bind_all("<MouseWheel>", self.mouse_wheel)
         self.panel_canvas.bind_all("<Button-4>", self.mouse_wheel)   # Linux scroll up
         self.panel_canvas.bind_all("<Button-5>", self.mouse_wheel)   # Linux scroll down
 
@@ -383,9 +383,10 @@ class PosterEditor:
     #  Скролл левой панели
     # ------------------------------------------------------------------
     def update_scroll_region(self, event=None):
-        self.panel_canvas.configure(
-            scrollregion=self.panel_canvas.bbox("all")
-        )
+        self.window.update_idletasks()          # ← форсируем расчёт геометрии
+        bbox = self.panel_canvas.bbox("all")
+        if bbox:
+            self.panel_canvas.configure(scrollregion=bbox)
 
     def resize_panel(self, event):
         self.panel_canvas.itemconfigure(
@@ -393,29 +394,34 @@ class PosterEditor:
         )
 
     def mouse_wheel(self, event):
-    
-        mouse_x = self.window.winfo_pointerx()
-        panel_left = self.panel_container.winfo_rootx()
-        panel_right = panel_left + self.panel_container.winfo_width()
-
-        if not (panel_left <= mouse_x <= panel_right):
-            return
-
-    # Linux: <Button-4> / <Button-5>
-        if getattr(event, "num", None) == 4:
+    # Linux — событие приходит как Button-4 / Button-5
+        num = getattr(event, "num", None)
+        if num == 4:
             delta = -1
-        elif getattr(event, "num", None) == 5:
+        elif num == 5:
             delta = 1
-    # Windows: delta = ±120, macOS: delta = ±1 (маленькие значения)
-        elif getattr(event, "delta", 0):
-            if abs(event.delta) >= 120:
-                delta = -int(event.delta / 120)
-            else:
-                delta = -1 if event.delta > 0 else 1
         else:
-            return
-
+        # Windows — delta ±120, macOS — delta ±1
+            d = getattr(event, "delta", 0)
+            if abs(d) >= 120:
+                delta = -int(d / 120)
+            elif d != 0:
+                delta = -1 if d > 0 else 1
+            else:
+                return
         self.panel_canvas.yview_scroll(delta, "units")
+
+    def bind_mousewheel_recursive(self, widget):
+    
+        for child in [widget] + self._all_children(widget):
+            child.bind("<MouseWheel>", self.mouse_wheel)
+            child.bind("<Button-4>", self.mouse_wheel)
+            child.bind("<Button-5>", self.mouse_wheel)
+
+    def _all_children(self, widget):
+        for child in widget.winfo_children():
+            yield child
+            yield from self._all_children(child)
 
     # ------------------------------------------------------------------
     #  Поля ввода
@@ -780,16 +786,51 @@ class PosterEditor:
         self.last_y = event.y
 
     def reset_positions(self):
+    # 1. Позиции текста
         self.positions = {
             key: value.copy()
             for key, value in self.default_positions.items()
         }
+
+    # 2. Стили — возвращаем к дефолтным (как в __init__)
+        for key in self.variables:
+            self.styles[key] = {
+                "font": "Arial",
+                "size": 17 if key != "title" else 30,
+                "bold": key in ("top", "title", "date"),
+                "italic": False,
+                "underline": False,
+                "overstrike": False,
+                "align": "center",
+                "color": "#E7C77A" if key in ("top", "title") else "#FFFFFF",
+            }
+
+    # 3. Фон — убираем картинку и возвращаем цвет по умолчанию
+        self.background_image = None
+        self.background_photo = None
+        self.background_item_id = None
+        self.bg_color = "#222B36"
         self.bg_zoom = 1.0
         self.bg_offset = None
+        self.bg_base_size = None
+        self.bg_drag_start = None
+
+    # 4. Текстовое содержимое НЕ трогаем — переменные остаются как есть
+
+    # 5. Обновляем панель (чтобы спинбокс/чекбоксы/шрифт показали дефолт)
+        self.load_element_style()
+
+        self.window.update_idletasks()
+        self.update_scroll_region()
+        self.bind_mousewheel_recursive(self.panel)
+
+    # 6. Перерисовываем афишу
         self.update_preview()
+
         messagebox.showinfo(
             "Расположение",
-            "Положение элементов и масштаб фотографии сброшены!",
+            "Афиша сброшена к настройкам по умолчанию.\n"
+            "Текст сохранён.",
         )
 
     def finish_poster(self):
