@@ -23,11 +23,10 @@ def create_poster_data():
 
 def update_poster_data(old_data, new_data):
     for key, value in new_data.items():
-        if key in old_data and value is not None:
+        if key in old_data and value not in (None, ""):
             old_data[key] = value
 
     return old_data
-
 
 def get_missing_fields(poster_data):
     missing = []
