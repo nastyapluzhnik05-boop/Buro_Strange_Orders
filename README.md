@@ -38,8 +38,10 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 
 Если PowerShell блокирует активацию, можно использовать командную строку:
-cmd
-.venv\Scripts\activate.bat
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+
+Затем повторить активацию:
+.\.venv\Scripts\Activate.ps1
 
 ### 3. Установка зависимостей
 python -m pip install -r requirements.txt

@@ -1,2 +1,2 @@
-ollama
-Pillow
+﻿ollama==0.6.5
+pillow==13.0.0
