@@ -118,8 +118,9 @@ class PosterEditor:
 
         self.panel.bind("<Configure>", self.update_scroll_region)
         self.panel_canvas.bind("<Configure>", self.resize_panel)
-        self.panel_canvas.bind_all("<Button-4>", self.mouse_wheel)   # Linux scroll up
-        self.panel_canvas.bind_all("<Button-5>", self.mouse_wheel)   # Linux scroll down
+        self.panel_canvas.bind_all("<MouseWheel>", self.mouse_wheel)  # Windows / macOS
+        self.panel_canvas.bind_all("<Button-4>", self.mouse_wheel)    # Linux scroll up
+        self.panel_canvas.bind_all("<Button-5>", self.mouse_wheel)    # Linux scroll down
 
         # ---------- Содержимое панели ----------
         tk.Label(
@@ -394,14 +395,21 @@ class PosterEditor:
         )
 
     def mouse_wheel(self, event):
-    # Linux — событие приходит как Button-4 / Button-5
+    # Только если курсор над левой панелью
+        mouse_x = self.window.winfo_pointerx()
+        panel_left = self.panel_container.winfo_rootx()
+        panel_right = panel_left + self.panel_container.winfo_width()
+        if not (panel_left <= mouse_x <= panel_right):
+            return
+
+    # Linux
         num = getattr(event, "num", None)
         if num == 4:
             delta = -1
         elif num == 5:
             delta = 1
         else:
-        # Windows — delta ±120, macOS — delta ±1
+        # Windows (delta ±120) и macOS (delta ±1)
             d = getattr(event, "delta", 0)
             if abs(d) >= 120:
                 delta = -int(d / 120)
@@ -409,14 +417,8 @@ class PosterEditor:
                 delta = -1 if d > 0 else 1
             else:
                 return
-        self.panel_canvas.yview_scroll(delta, "units")
 
-    def bind_mousewheel_recursive(self, widget):
-    
-        for child in [widget] + self._all_children(widget):
-            child.bind("<MouseWheel>", self.mouse_wheel)
-            child.bind("<Button-4>", self.mouse_wheel)
-            child.bind("<Button-5>", self.mouse_wheel)
+        self.panel_canvas.yview_scroll(delta, "units")
 
     def _all_children(self, widget):
         for child in widget.winfo_children():
@@ -822,7 +824,6 @@ class PosterEditor:
 
         self.window.update_idletasks()
         self.update_scroll_region()
-        self.bind_mousewheel_recursive(self.panel)
 
     # 6. Перерисовываем афишу
         self.update_preview()
