@@ -1,3 +1,4 @@
+
 import ollama
 import json
 
@@ -13,52 +14,106 @@ class PosterAssistant:
 
     def __init__(self, model="qwen3.5:4b"):
         self.model = model
-
-        # История общения
         self.messages = [
-            {
-                "role": "system",
-                "content": SYSTEM_PROMPT
-            }
+            {"role": "system", "content": SYSTEM_PROMPT}
         ]
-
-        # Данные будущей афиши
         self.poster_data = create_poster_data()
+        self.confirmed = False
 
+    def process_response(self, answer):
+        """Обрабатывает ответ нейросети и обновляет данные афиши."""
 
-    def ask(self, message):
-        # Добавляем сообщение пользователя
-        self.messages.append({
-            "role": "user",
-            "content": message
-        })
+        clean_answer = answer.strip()
 
-        # Отправляем запрос нейронке
-        response = ollama.chat(
-            model=self.model,
-            messages=self.messages
-        )
+        if clean_answer.startswith("```"):
+            clean_answer = clean_answer.replace("```json", "", 1)
+            clean_answer = clean_answer.replace("```", "", 1)
+            clean_answer = clean_answer.rsplit("```", 1)[0].strip()
 
-        # Получаем текст ответа
-        answer = response.message.content
-        print("ОТВЕТ НЕЙРОСЕТИ:")
-        print(answer)
+        data = json.loads(clean_answer)
 
-        data = json.loads(answer)
+        new_data = data["poster_data"]
 
+        # Сохраняем только непустые новые значения
         update_poster_data(
             self.poster_data,
-            data["poster_data"]
+            new_data
         )
+
+        # Если пользователь назвал мероприятие,
+        # но нейросеть не записала название,
+        # проверяем его ответ отдельно.
 
         missing = get_missing_fields(self.poster_data)
 
         print("Данные афиши:", self.poster_data)
         print("Не хватает:", missing)
-        # Сохраняем ответ в историю
+
         self.messages.append({
             "role": "assistant",
             "content": answer
         })
 
+        print("\nИСТОРИЯ ДИАЛОГА:")
+        for message in self.messages:
+            print(message["role"], ":", message["content"][:300])
+
         return answer
+    def get_state(self):
+        """Возвращает текущее состояние создания афиши."""
+
+        missing = get_missing_fields(self.poster_data)
+
+        return {
+            "poster_data": self.poster_data.copy(),
+            "missing_fields": missing,
+            "ready_for_confirmation": len(missing) == 0,
+            "confirmed": self.confirmed
+        }
+
+
+    def confirm_poster(self):
+        """Подтверждает данные, если обязательные поля заполнены."""
+
+        missing = get_missing_fields(self.poster_data)
+
+        if missing:
+            return {
+                "success": False,
+                "message": "Не все обязательные данные заполнены.",
+                "missing_fields": missing
+            }
+
+        self.confirmed = True
+
+        return {
+            "success": True,
+            "message": "Данные афиши подтверждены.",
+            "poster_data": self.poster_data.copy()
+        }
+        
+    def ask(self, message):
+        """Отправляет сообщение нейросети и получает ответ."""
+        self.confirmed = False
+
+        self.messages.append({
+            "role": "user",
+            "content": message
+        })
+
+        response = ollama.chat(
+            model=self.model,
+            messages=self.messages,
+            think=False
+        )
+
+        answer = response.message.content
+
+        print("ОТВЕТ НЕЙРОСЕТИ:")
+        print(repr(answer))
+
+        if not answer.strip():
+            print("Ошибка: нейросеть вернула пустой ответ.")
+            return None
+
+        return self.process_response(answer)

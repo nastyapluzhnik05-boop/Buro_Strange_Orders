@@ -12,3 +12,4 @@ chat_history.txt
 knowledge_base.db*
 test*
 __init__.py
+check*
