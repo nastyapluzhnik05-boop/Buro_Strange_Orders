@@ -53,11 +53,39 @@ https://ollama.com/download
 После установки необходимо загрузить модель:
 ollama pull qwen3.5:4b
 
-Проверить наличие модели можно командой:
-bash
+1. Если ollama не добавилась в Path и не распознаётся как командлета, то выполните:
+Test-Path "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"
+
+Если результат True, Ollama находится по стандартному пути
+
+2. Проверяем запуск напрямую:
+& "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" --version
+
+Если появилась версия Ollama — установка работает
+
+3. Добавляем Ollama в PATH:
+
+$ollamaPath = "$env:LOCALAPPDATA\Programs\Ollama"
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+
+if ($userPath -notlike "*$ollamaPath*") {
+    [Environment]::SetEnvironmentVariable(
+        "Path",
+        "$userPath;$ollamaPath",
+        "User"
+    )
+}
+
+После этого нужно полностью закрыть PowerShell и открыть заново
+
+Проверяем наличие команды:
+ollama --version
 ollama list
 
-В списке должна присутствовать модель qwen3.5:4b.
+Затем повторить загрузку модели:
+ollama pull qwen3.5:4b
+
+В списке должна присутствовать модель qwen3.5:4b
 
 Ollama должна быть запущена во время использования ИИ-помощника. Загружать модель повторно при каждом запуске приложения не требуется
 
