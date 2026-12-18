@@ -8,9 +8,21 @@ try:
 except ImportError:  # запуск как пакет
     from ..templates import get_template
 
-REQUIRED_FIELDS = ("title", "description", "date", "time", "place", "template")
-OPTIONAL_FIELDS = ("audience", "style", "design")
+REQUIRED_FIELDS = (
+    "title",
+    "description",
+    "date",
+    "time",
+    "place",
+    "template"
+)
 
+OPTIONAL_FIELDS = (
+    "audience",
+    "style",
+    "colors",
+    "image_description"
+)
 
 def _validate_poster_data(poster_data):
     if not isinstance(poster_data, dict):
