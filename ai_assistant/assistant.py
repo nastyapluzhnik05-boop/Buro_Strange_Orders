@@ -1,4 +1,3 @@
-
 import ollama
 import json
 
@@ -8,7 +7,6 @@ from poster.poster_data import (
     update_poster_data,
     get_missing_fields
 )
-
 
 class PosterAssistant:
 
@@ -31,7 +29,6 @@ class PosterAssistant:
             clean_answer = clean_answer.rsplit("```", 1)[0].strip()
 
         data = json.loads(clean_answer)
-
         new_data = data["poster_data"]
 
         # Сохраняем только непустые новые значения
