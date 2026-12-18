@@ -18,28 +18,40 @@ class PosterAssistant:
         self.poster_data = create_poster_data()
         self.confirmed = False
 
+
     def process_response(self, answer):
         """Обрабатывает ответ нейросети и обновляет данные афиши."""
 
         clean_answer = answer.strip()
 
+        # Убираем Markdown-обрамление JSON
         if clean_answer.startswith("```"):
-            clean_answer = clean_answer.replace("```json", "", 1)
-            clean_answer = clean_answer.replace("```", "", 1)
-            clean_answer = clean_answer.rsplit("```", 1)[0].strip()
+            clean_answer = clean_answer.split("\n", 1)[-1]
 
-        data = json.loads(clean_answer)
-        new_data = data["poster_data"]
+        if clean_answer.endswith("```"):
+            clean_answer = clean_answer[:-3].strip()
 
-        # Сохраняем только непустые новые значения
-        update_poster_data(
-            self.poster_data,
-            new_data
-        )
+        try:
+            data = json.loads(clean_answer)
 
-        # Если пользователь назвал мероприятие,
-        # но нейросеть не записала название,
-        # проверяем его ответ отдельно.
+            # Проверяем структуру ответа
+            if not isinstance(data, dict):
+                raise ValueError("Ответ должен быть JSON-объектом.")
+
+            new_data = data.get("poster_data")
+
+            if not isinstance(new_data, dict):
+                raise ValueError("В ответе отсутствует объект poster_data.")
+
+            # Обновляем данные афиши
+            update_poster_data(
+                self.poster_data,
+                new_data
+            )
+
+        except (json.JSONDecodeError, ValueError) as error:
+            print("Ошибка обработки ответа нейросети:", error)
+            return None
 
         missing = get_missing_fields(self.poster_data)
 
@@ -56,6 +68,7 @@ class PosterAssistant:
             print(message["role"], ":", message["content"][:300])
 
         return answer
+
     def get_state(self):
         """Возвращает текущее состояние создания афиши."""
 
@@ -89,8 +102,10 @@ class PosterAssistant:
             "poster_data": self.poster_data.copy()
         }
         
+
     def ask(self, message):
         """Отправляет сообщение нейросети и получает ответ."""
+
         self.confirmed = False
 
         self.messages.append({
@@ -98,19 +113,34 @@ class PosterAssistant:
             "content": message
         })
 
-        response = ollama.chat(
-            model=self.model,
-            messages=self.messages,
-            think=False
-        )
+        try:
+            response = ollama.chat(
+                model=self.model,
+                messages=self.messages,
+                think=False
+            )
 
-        answer = response.message.content
+            answer = response.message.content
+
+        except Exception as error:
+            print("Ошибка обращения к Ollama:", error)
+
+            # Удаляем сообщение, если запрос не удался
+            self.messages.pop()
+
+            return None
 
         print("ОТВЕТ НЕЙРОСЕТИ:")
         print(repr(answer))
 
-        if not answer.strip():
+        if not answer or not answer.strip():
             print("Ошибка: нейросеть вернула пустой ответ.")
+            self.messages.pop()
             return None
 
-        return self.process_response(answer)
+        result = self.process_response(answer)
+
+        if result is None:
+            self.messages.pop()
+
+        return result
