@@ -15,6 +15,7 @@ def create_poster_data():
         "place": "",
         "audience": "",
         "style": "",
+        "font_mood": "",
         "colors": "",
         "image_description": "",
         "template": "secret"

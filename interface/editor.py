@@ -1,7 +1,10 @@
+from image_search.pixabay import search_images
+from interface.image_picker import ImagePicker
 import tkinter as tk
 from tkinter import ttk, colorchooser, filedialog, messagebox
 from PIL import Image, ImageTk
 import tkinter.font as tkfont
+from poster.font_selector import choose_font_family
 
 
 class PosterEditor:
@@ -65,7 +68,13 @@ class PosterEditor:
                 "align": "center",
                 "color": "#E7C77A" if key in ("top", "title") else "#FFFFFF",
             }
+        # Автоматически выбираем шрифт заголовка по пожеланию пользователя
+        available_fonts = tkfont.families(self.window)
 
+        self.styles["title"]["font"] = choose_font_family(
+            poster_data.get("font_mood", ""),
+            available_fonts
+        )
         # ВАЖНО: значение должно совпадать с одним из пунктов Combobox
         self.selected_element = tk.StringVar(value="Заголовок")
 
@@ -259,6 +268,59 @@ class PosterEditor:
             fg="white",
             relief="flat",
         ).pack(fill="x", padx=18, pady=3, ipady=4)
+
+        def search_background_image(self):
+            """Ищет изображение по пожеланию пользователя."""
+
+            description = self.poster_data.get("image_description", "")
+
+            if not description:
+                messagebox.showinfo(
+                    "Поиск изображения",
+                    "Сначала укажите описание желаемой картинки."
+                )
+                return
+
+            try:
+                results = search_images(description)
+
+                if not results:
+                    messagebox.showinfo(
+                        "Поиск изображения",
+                        "По вашему описанию ничего не найдено."
+                    )
+                    return
+
+                ImagePicker(
+                    self.window,
+                    results,
+                    lambda image, item: self.set_background_image(image)
+                )
+
+            except Exception as error:
+                messagebox.showerror(
+                    "Ошибка поиска",
+                    str(error)
+                )
+
+
+        def set_background_image(self, image):
+            """Устанавливает изображение, полученное из поиска."""
+
+            self.background_image = image.convert("RGB")
+            self.bg_zoom = 1.0
+            self.bg_offset = None
+            self.update_preview()
+
+        tk.Button(
+            self.panel,
+            text="НАЙТИ ИЗОБРАЖЕНИЕ ПО ОПИСАНИЮ",
+            command=self.search_background_image,
+            bg="#E7C77A",
+            fg="#252936",
+            relief="flat",
+            cursor="hand2"
+        ).pack(fill="x", padx=18, pady=5)
 
         zoom_frame = tk.Frame(self.panel, bg="#20232D")
         zoom_frame.pack(fill="x", padx=18, pady=4)
