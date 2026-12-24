@@ -1,8 +1,10 @@
 import tkinter as tk
 import threading
 import json
+from tkinter import messagebox
 
 from ai_assistant.assistant import PosterAssistant
+from interface.editor import PosterEditor
 
 
 class ChatWindow:
@@ -35,11 +37,27 @@ class ChatWindow:
             state="disabled"
         )
 
-        self.chat_area.pack(
-            fill="both",
-            expand=True,
+        # Кнопка перехода к редактированию афиши
+
+        self.edit_button = tk.Button(
+            self.window,
+            text="✦  ПЕРЕЙТИ К РЕДАКТИРОВАНИЮ АФИШИ  ✦",
+            font=("Arial", 10, "bold"),
+            bg="#E7C77A",
+            fg="#252936",
+            activebackground="#F1D99C",
+            relief="flat",
+            cursor="hand2",
+            state="disabled",
+            command=self.open_editor
+        )
+
+        self.edit_button.pack(
+            side="bottom",
+            fill="x",
             padx=20,
-            pady=10
+            pady=(0, 8),
+            ipady=9
         )
 
         # Показываем первоначальную заявку
@@ -51,9 +69,10 @@ class ChatWindow:
         )
 
         input_frame.pack(
+            side="bottom",
             fill="x",
             padx=20,
-            pady=15
+            pady=10
         )
 
         self.message_input = tk.Entry(
@@ -92,6 +111,16 @@ class ChatWindow:
         self.message_input.bind(
             "<Return>",
             self.send_message
+        )
+
+        # История переписки занимает оставшееся пространство
+        # ВАЖНО: размещаем её последней!
+        self.chat_area.pack(
+            side="top",
+            fill="both",
+            expand=True,
+            padx=20,
+            pady=10
         )
 
         # Сразу отправляем первоначальную заявку ИИ
@@ -141,6 +170,7 @@ class ChatWindow:
 
         self.is_processing = True
         self.send_button.config(state="disabled")
+        self.edit_button.config(state="disabled")
 
         self.add_message("Помощник", "Думаю над ответом...")
 
@@ -188,13 +218,53 @@ class ChatWindow:
         self.add_message("Помощник", reply)
 
         # Проверяем заполненность данных афиши
+        # Проверяем заполненность данных афиши
+
         state = self.assistant.get_state()
 
         if state["ready_for_confirmation"]:
+
             self.add_message(
                 "Помощник",
                 "Все обязательные данные собраны! "
-                "Теперь можно переходить к подтверждению афиши."
+                "Теперь можно переходить к редактированию афиши."
+            )
+
+    # Активируем кнопку
+            self.edit_button.config(state="normal")
+
+        else:
+
+            self.edit_button.config(state="disabled")
+
+    def open_editor(self):
+
+    # Проверяем данные, собранные нейросетью
+        result = self.assistant.confirm_poster()
+
+        if not result["success"]:
+
+            messagebox.showwarning(
+                "Данные афиши",
+                "Сначала заполните обязательные поля: "
+                "название, описание, дату, время и место."
+            )
+
+            return
+
+    # Получаем данные афиши
+        poster_data = result["poster_data"]
+
+        try:
+
+        # Открываем редактор и передаём ему данные
+            PosterEditor(self.root, poster_data)
+
+        except Exception as error:
+
+            messagebox.showerror(
+                "Не удалось открыть редактор",
+                f"Произошла ошибка при открытии редактора:\n{error}"
             )
 
     def send_message(self, event=None):

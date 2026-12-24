@@ -269,10 +269,11 @@ class PosterEditor:
             relief="flat",
         ).pack(fill="x", padx=18, pady=3, ipady=4)
 
-        def search_background_image(self):
-            """Ищет изображение по пожеланию пользователя."""
+        def search_background_image():
 
-            description = self.poster_data.get("image_description", "")
+            description = self.poster_data.get(
+                "image_description", ""
+            )
 
             if not description:
                 messagebox.showinfo(
@@ -294,7 +295,7 @@ class PosterEditor:
                 ImagePicker(
                     self.window,
                     results,
-                    lambda image, item: self.set_background_image(image)
+                    lambda image, item: set_background_image(image)
                 )
 
             except Exception as error:
@@ -304,8 +305,7 @@ class PosterEditor:
                 )
 
 
-        def set_background_image(self, image):
-            """Устанавливает изображение, полученное из поиска."""
+        def set_background_image(image):
 
             self.background_image = image.convert("RGB")
             self.bg_zoom = 1.0
@@ -315,7 +315,7 @@ class PosterEditor:
         tk.Button(
             self.panel,
             text="НАЙТИ ИЗОБРАЖЕНИЕ ПО ОПИСАНИЮ",
-            command=self.search_background_image,
+            command=search_background_image,
             bg="#E7C77A",
             fg="#252936",
             relief="flat",
