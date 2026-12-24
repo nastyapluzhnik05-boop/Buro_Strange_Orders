@@ -8,10 +8,18 @@ from ai_assistant.assistant import PosterAssistant
 
 class ChatWindow:
 
-    def __init__(self, root, initial_message):
+    def __init__(
+        self,
+        root,
+        initial_message,
+        assistant=None,
+        on_confirm=None
+    ):
 
         self.root = root
-        self.assistant = PosterAssistant()
+        self.assistant = assistant or PosterAssistant()
+        self.on_confirm = on_confirm
+
         self.is_processing = False
         self.summary_shown = False
 
@@ -252,11 +260,13 @@ class ChatWindow:
             "Данные подтверждены! Открываю редактор афиш."
         )
 
-        self.editor = PosterEditor(
-            self.root,
-            result["poster_data"]
-        )
-
+        if self.on_confirm:
+            self.on_confirm(result["poster_data"])
+        else:
+            self.editor = PosterEditor(
+                self.root,
+                result["poster_data"]
+            )
 
     def send_message(self, event=None):
 
@@ -266,6 +276,7 @@ class ChatWindow:
             return "break"
 
         self.add_message("Вы", message)
+
         self.message_input.delete(0, "end")
 
         self.request_assistant(message)

@@ -1,13 +1,11 @@
-
 import tkinter as tk
 from tkinter import font, messagebox
-from interface.chat_window import ChatWindow
 
 class MainWindow:
 
-    def __init__(self, root):
-
+    def __init__(self, root, controller=None):
         self.root = root
+        self.controller = controller
 
         self.root.title("Бюро странных заказов")
         self.root.geometry("1000x700")
@@ -215,9 +213,13 @@ class MainWindow:
 
             return
 
-    # Открываем чат и передаём первоначальное сообщение
-        ChatWindow(self.root, request)
-
+        if self.controller:
+            self.controller.open_chat(request)
+        else:
+            messagebox.showerror(
+                "Ошибка",
+                "Не удалось подключить главный контроллер."
+            )
 
 if __name__ == "__main__":
 

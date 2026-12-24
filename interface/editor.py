@@ -1,4 +1,5 @@
 import re
+import threading
 
 from image_search.pixabay import search_images
 from interface.image_picker import ImagePicker
@@ -87,8 +88,14 @@ class PosterEditor:
         self.last_x = 0
         self.last_y = 0
 
+        self.image_search_in_progress = False
+
         self.create_interface()
         self.bind_text_changes()
+
+        # Если ИИ подобрал описание фона, автоматически ищем изображения.
+        if self.poster_data.get("image_description", "").strip():
+            self.window.after(500, self.search_background_image)
 
     def apply_ai_colors(self, colors):
         """Применяет первый цвет к заголовку, второй — к остальному тексту."""
@@ -444,38 +451,62 @@ class PosterEditor:
         self.load_element_style()
 
     def search_background_image(self):
-        """Ищет изображение по пожеланию пользователя."""
+        """Ищет фон через Pixabay в отдельном потоке."""
 
-        description = self.poster_data.get("image_description", "")
+        description = self.poster_data.get("image_description", "").strip()
 
         if not description:
             messagebox.showinfo(
                 "Поиск изображения",
-                "Сначала укажите описание желаемой картинки."
+                "ИИ не указал описание фонового изображения."
             )
             return
 
-        try:
-            results = search_images(description)
+        if self.image_search_in_progress:
+            return
 
-            if not results:
-                messagebox.showinfo(
-                    "Поиск изображения",
-                    "По вашему описанию ничего не найдено."
-                )
-                return
+        self.image_search_in_progress = True
 
-            ImagePicker(
-                self.window,
-                results,
-                lambda image, item: self.set_background_image(image)
+        def worker():
+            try:
+                results = search_images(description)
+                error = None
+            except Exception as e:
+                results = []
+                error = str(e)
+
+            self.window.after(
+                0,
+                lambda: self.show_image_search_results(results, error)
             )
 
-        except Exception as error:
+        threading.Thread(target=worker, daemon=True).start()
+
+
+    def show_image_search_results(self, results, error):
+        """Показывает результаты поиска в окне выбора."""
+
+        self.image_search_in_progress = False
+
+        if error:
             messagebox.showerror(
                 "Ошибка поиска",
-                str(error)
+                f"Не удалось найти изображения:\n{error}"
             )
+            return
+
+        if not results:
+            messagebox.showinfo(
+                "Поиск изображения",
+                "По вашему описанию ничего не найдено."
+            )
+            return
+
+        ImagePicker(
+            self.window,
+            results,
+            lambda image, item: self.set_background_image(image)
+        )
 
     def set_background_image(self, image):
         """Устанавливает изображение, полученное из поиска."""
