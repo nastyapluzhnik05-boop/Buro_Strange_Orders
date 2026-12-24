@@ -1,3 +1,5 @@
+import re
+
 from image_search.pixabay import search_images
 from interface.image_picker import ImagePicker
 import tkinter as tk
@@ -68,6 +70,8 @@ class PosterEditor:
                 "align": "center",
                 "color": "#E7C77A" if key in ("top", "title") else "#FFFFFF",
             }
+        
+        self.apply_ai_colors(poster_data.get("colors", ""))
         # Автоматически выбираем шрифт заголовка по пожеланию пользователя
         available_fonts = tkfont.families(self.window)
 
@@ -85,6 +89,46 @@ class PosterEditor:
 
         self.create_interface()
         self.bind_text_changes()
+
+    def apply_ai_colors(self, colors):
+        """Применяет первый цвет к заголовку, второй — к остальному тексту."""
+
+        color_patterns = {
+            "белый": (r"бел(?:ый|ая|ое|ые|ого|ому|ым|ой|ых|ыми)", "#FFFFFF"),
+            "синий": (r"син(?:ий|яя|ее|ие|его|ему|им|ей|их|ими)", "#2455A4"),
+            "черный": (r"ч[её]рн(?:ый|ая|ое|ые|ого|ому|ым|ой|ых|ыми)", "#202020"),
+            "золотой": (r"золот(?:ой|ая|ое|ые|ого|ому|ым|ом|ой)", "#E7C77A"),
+            "красный": (r"красн(?:ый|ая|ое|ые|ого|ому|ым|ой|ых|ыми)", "#D62828"),
+            "зеленый": (r"зелен(?:ый|ая|ое|ые|ого|ому|ым|ой)", "#228B22"),
+            "розовый": (r"розов(?:ый|ая|ое|ые|ого|ому|ым|ой)", "#E75480"),
+            "фиолетовый": (r"фиолетов(?:ый|ая|ое|ые|ого|ому|ым|ой)", "#800080"),
+            "оранжевый": (r"оранжев(?:ый|ая|ое|ые|ого|ому|ым|ой)", "#F28C28"),
+        }
+
+        found_colors = []
+
+        for name, (pattern, hex_color) in color_patterns.items():
+            for match in re.finditer(pattern, colors.lower()):
+                found_colors.append((match.start(), hex_color))
+
+        found_colors.sort(key=lambda item: item[0])
+
+        # Убираем повторения, сохраняя порядок
+        unique_colors = []
+
+        for _, color in found_colors:
+            if color not in unique_colors:
+                unique_colors.append(color)
+
+        if len(unique_colors) >= 2:
+            title_color = unique_colors[0]
+            other_color = unique_colors[1]
+
+            for key in self.styles:
+                if key == "title":
+                    self.styles[key]["color"] = title_color
+                else:
+                    self.styles[key]["color"] = other_color
 
     # ------------------------------------------------------------------
     #  Интерфейс
@@ -269,49 +313,6 @@ class PosterEditor:
             relief="flat",
         ).pack(fill="x", padx=18, pady=3, ipady=4)
 
-        def search_background_image(self):
-            """Ищет изображение по пожеланию пользователя."""
-
-            description = self.poster_data.get("image_description", "")
-
-            if not description:
-                messagebox.showinfo(
-                    "Поиск изображения",
-                    "Сначала укажите описание желаемой картинки."
-                )
-                return
-
-            try:
-                results = search_images(description)
-
-                if not results:
-                    messagebox.showinfo(
-                        "Поиск изображения",
-                        "По вашему описанию ничего не найдено."
-                    )
-                    return
-
-                ImagePicker(
-                    self.window,
-                    results,
-                    lambda image, item: self.set_background_image(image)
-                )
-
-            except Exception as error:
-                messagebox.showerror(
-                    "Ошибка поиска",
-                    str(error)
-                )
-
-
-        def set_background_image(self, image):
-            """Устанавливает изображение, полученное из поиска."""
-
-            self.background_image = image.convert("RGB")
-            self.bg_zoom = 1.0
-            self.bg_offset = None
-            self.update_preview()
-
         tk.Button(
             self.panel,
             text="НАЙТИ ИЗОБРАЖЕНИЕ ПО ОПИСАНИЮ",
@@ -441,6 +442,48 @@ class PosterEditor:
         # Первичная отрисовка
         self.update_preview()
         self.load_element_style()
+
+    def search_background_image(self):
+        """Ищет изображение по пожеланию пользователя."""
+
+        description = self.poster_data.get("image_description", "")
+
+        if not description:
+            messagebox.showinfo(
+                "Поиск изображения",
+                "Сначала укажите описание желаемой картинки."
+            )
+            return
+
+        try:
+            results = search_images(description)
+
+            if not results:
+                messagebox.showinfo(
+                    "Поиск изображения",
+                    "По вашему описанию ничего не найдено."
+                )
+                return
+
+            ImagePicker(
+                self.window,
+                results,
+                lambda image, item: self.set_background_image(image)
+            )
+
+        except Exception as error:
+            messagebox.showerror(
+                "Ошибка поиска",
+                str(error)
+            )
+
+    def set_background_image(self, image):
+        """Устанавливает изображение, полученное из поиска."""
+
+        self.background_image = image.convert("RGB")
+        self.bg_zoom = 1.0
+        self.bg_offset = None
+        self.update_preview()
 
     # ------------------------------------------------------------------
     #  Скролл левой панели
