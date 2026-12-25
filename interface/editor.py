@@ -1,6 +1,7 @@
 import re
 import threading
-
+from pathlib import Path
+from poster.export import create_poster
 from image_search.pixabay import search_images
 from interface.image_picker import ImagePicker
 import tkinter as tk
@@ -91,6 +92,8 @@ class PosterEditor:
         self.last_y = 0
 
         self.image_search_in_progress = False
+        self.preview_render_job = None
+        self.template_preview_photo = None
 
         self.create_interface()
         self.bind_text_changes()
@@ -815,29 +818,75 @@ class PosterEditor:
         if not hasattr(self, "canvas"):
             return
 
-        self.canvas.delete("all")
-        self.canvas.configure(bg=self.bg_color)
+        if self.preview_render_job is not None:
+            self.window.after_cancel(self.preview_render_job)
 
-        if self.background_image is not None:
-            width, height = self.get_background_size()
+        self.preview_render_job = self.window.after(
+            250,
+            self.render_template_preview
+        )
 
-            if self.bg_offset is None:
-                self.bg_offset = [
-                    (self.poster_width - width) / 2,
-                    (self.poster_height - height) / 2,
-                ]
+    def render_template_preview(self):
+        self.preview_render_job = None
 
-            image = self.background_image.resize(
-                (width, height), Image.Resampling.LANCZOS
+        try:
+            # Собираем актуальные данные из полей редактора.
+            for key, variable in self.variables.items():
+                if key != "top":
+                    self.poster_data[key] = variable.get()
+
+            # Получаем выбранный шаблон.
+            template_id = self.poster_data.get("template", "secret")
+
+            if template_id not in ("secret", "retro", "horror"):
+                template_id = "secret"
+
+            self.poster_data["template"] = template_id
+
+            # Создаём временную афишу.
+            preview_dir = (
+                Path(__file__).resolve().parents[1]
+                / "projects"
+                / "template_previews"
             )
-            self.background_photo = ImageTk.PhotoImage(image)
 
-            self.background_item_id = self.canvas.create_image(
-                self.bg_offset[0],
-                self.bg_offset[1],
+            preview_dir.mkdir(parents=True, exist_ok=True)
+
+            preview_path = preview_dir / "editor_preview.png"
+
+            create_poster(
+                self.poster_data,
+                str(preview_path)
+            )
+
+            # Загружаем результат.
+            image = Image.open(preview_path).convert("RGB")
+
+            # Масштабируем под размер холста, сохраняя пропорции.
+            image.thumbnail(
+                (self.poster_width, self.poster_height),
+                Image.Resampling.LANCZOS
+            )
+
+            self.template_preview_photo = ImageTk.PhotoImage(image)
+
+            self.canvas.delete("all")
+            self.canvas.configure(bg=self.bg_color)
+
+            x = (self.poster_width - image.width) // 2
+            y = (self.poster_height - image.height) // 2
+
+            self.canvas.create_image(
+                x,
+                y,
                 anchor="nw",
-                image=self.background_photo,
-                tags="background",
+                image=self.template_preview_photo
+            )
+
+        except Exception as error:
+            messagebox.showerror(
+                "Ошибка шаблона",
+                f"Не удалось отобразить выбранный шаблон:\n{error}"
             )
 
         for key, variable in self.variables.items():
