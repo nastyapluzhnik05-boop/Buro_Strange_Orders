@@ -91,7 +91,7 @@ Ollama должна быть запущена во время использов
 
 ### 5. Запуск приложения
 Из корневой папки проекта выполнить:
-python -m interface.main_window
+python -m main.py
 
 ## Структура проекта
 Buro_Strange_Orders/
