@@ -26,6 +26,8 @@ class PosterEditor:
         self.poster_height = 620
 
         self.bg_color = "#222B36"
+        if poster_data.get("background_mode") == "none":
+            self.bg_color = "#F4F0E8"
         self.background_image = None
         self.background_photo = None
 

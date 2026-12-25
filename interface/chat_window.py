@@ -2,11 +2,8 @@ import tkinter as tk
 import threading
 import json
 
-<<<<<<< HEAD
 from interface.template_selection import TemplateSelectionWindow
-=======
 from interface.editor import PosterEditor
->>>>>>> a7714732d58e551beca9c39163f8f74f553cc050
 from ai_assistant.assistant import PosterAssistant
 
 
@@ -110,11 +107,7 @@ class ChatWindow:
 
         self.confirm_button = tk.Button(
             self.window,
-<<<<<<< HEAD
             text="✦ ПЕРЕЙТИ К ВЫБОРУ ОФОРМЛЕНИЯ ✦",
-=======
-            text="ПОДТВЕРДИТЬ ДАННЫЕ И ОТКРЫТЬ РЕДАКТОР",
->>>>>>> a7714732d58e551beca9c39163f8f74f553cc050
             font=("Arial", 10, "bold"),
             bg="#E7C77A",
             fg="#252936",
@@ -262,7 +255,6 @@ class ChatWindow:
             return
 
         self.confirm_button.config(state="disabled")
-<<<<<<< HEAD
 
         self.add_message(
             "Помощник",
@@ -274,24 +266,15 @@ class ChatWindow:
     # Открываем окно выбора шаблона
         self.template_window = TemplateSelectionWindow(
             self.root,
+            poster_data,
+            on_continue=self.open_poster_editor
+        )
+
+    def open_poster_editor(self, poster_data):
+        self.editor = PosterEditor(
+            self.root,
             poster_data
         )
-
-=======
-
-        self.add_message(
-            "Помощник",
-            "Данные подтверждены! Открываю редактор афиш."
-        )
-
-        if self.on_confirm:
-            self.on_confirm(result["poster_data"])
-        else:
-            self.editor = PosterEditor(
-                self.root,
-                result["poster_data"]
-            )
->>>>>>> a7714732d58e551beca9c39163f8f74f553cc050
 
     def send_message(self, event=None):
 

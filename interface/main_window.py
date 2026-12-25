@@ -1,18 +1,12 @@
 import tkinter as tk
 from tkinter import font, messagebox
+from interface.chat_window import ChatWindow
 
 class MainWindow:
 
-<<<<<<< HEAD
-    def __init__(self, root, on_open_chat=None):
-
-        self.root = root
-        self.on_open_chat = on_open_chat
-=======
     def __init__(self, root, controller=None):
         self.root = root
         self.controller = controller
->>>>>>> a7714732d58e551beca9c39163f8f74f553cc050
 
         self.root.title("Бюро странных заказов")
         self.root.geometry("1000x700")
@@ -210,39 +204,25 @@ class MainWindow:
             "end-1c"
         ).strip()
 
-    # Проверяем, написал ли пользователь что-нибудь
         if not request:
-
             messagebox.showwarning(
                 "Бюро странных заказов",
                 "Пожалуйста, сначала напишите вашу заявку!"
             )
-
             return
 
-<<<<<<< HEAD
-         # Передаём заявку главному управляющему модулю
-        if self.on_open_chat:
-            self.on_open_chat(request)
-
-        else:
-            messagebox.showerror(
-                "Ошибка",
-                "Не удалось открыть помощника бюро."
+        # Открываем окно помощника и передаём заявку
+        try:
+            self.chat_window = ChatWindow(
+                self.root,
+                initial_message=request
             )
 
-    # Открываем чат и передаём первоначальное сообщение
-        ChatWindow(self.root, request)
-
-=======
-        if self.controller:
-            self.controller.open_chat(request)
-        else:
+        except Exception as error:
             messagebox.showerror(
                 "Ошибка",
-                "Не удалось подключить главный контроллер."
+                f"Не удалось открыть помощника:\n{error}"
             )
->>>>>>> a7714732d58e551beca9c39163f8f74f553cc050
 
 if __name__ == "__main__":
 
