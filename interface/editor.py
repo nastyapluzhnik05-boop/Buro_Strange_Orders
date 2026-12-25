@@ -1022,9 +1022,38 @@ class PosterEditor:
         )
 
     def finish_poster(self):
-        messagebox.showinfo(
-            "Бюро странных заказов",
-            "✦ ОНА ИДЕАЛЬНА! ✦\n\n"
-            "Ваша афиша готова!\n"
-            "Теперь можно переходить к сохранению и экспорту.",
+    # Переносим актуальный текст из полей редактора в данные афиши
+        for key, variable in self.variables.items():
+            if key != "top":
+                self.poster_data[key] = variable.get()
+
+    # Предлагаем имя файла
+        filename = filedialog.asksaveasfilename(
+            parent=self.window,
+            title="Сохранить афишу",
+            defaultextension=".png",
+            initialfile="my_poster.png",
+            filetypes=[
+                ("PNG изображение", "*.png")
+            ]
         )
+
+    # Если пользователь нажал «Отмена»
+        if not filename:
+            return
+
+        try:
+            saved_path = create_poster(self.poster_data, filename)
+
+            messagebox.showinfo(
+                "Афиша сохранена",
+                f"Афиша успешно сохранена!\n\n{saved_path}",
+                parent=self.window
+            )
+
+        except Exception as error:
+            messagebox.showerror(
+                "Ошибка сохранения",
+                f"Не удалось сохранить афишу:\n\n{error}",
+                parent=self.window
+            )
