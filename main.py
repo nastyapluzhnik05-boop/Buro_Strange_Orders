@@ -1,14 +1,21 @@
+<<<<<<< HEAD
 
+=======
+>>>>>>> a7714732d58e551beca9c39163f8f74f553cc050
 import tkinter as tk
 
 from interface.main_window import MainWindow
 from interface.chat_window import ChatWindow
+<<<<<<< HEAD
 from interface.template_selection import TemplateSelectionWindow
+=======
+>>>>>>> a7714732d58e551beca9c39163f8f74f553cc050
 from interface.editor import PosterEditor
 from ai_assistant.assistant import PosterAssistant
 
 
 class ApplicationController:
+<<<<<<< HEAD
     """Управляет переходами между окнами приложения."""
 
     def __init__(self, root):
@@ -27,6 +34,23 @@ class ApplicationController:
 
     def open_chat(self, initial_message):
         """Создаёт помощника и открывает окно чата."""
+=======
+    """Центральный управляющий модуль приложения."""
+
+    def __init__(self, root):
+        self.root = root
+        self.assistant = None
+        self.chat_window = None
+        self.editor = None
+
+        self.main_window = MainWindow(
+            root,
+            controller=self
+        )
+
+    def open_chat(self, initial_message):
+        """Создаёт ассистента и открывает чат."""
+>>>>>>> a7714732d58e551beca9c39163f8f74f553cc050
 
         self.assistant = PosterAssistant()
 
@@ -34,6 +58,7 @@ class ApplicationController:
             self.root,
             initial_message,
             assistant=self.assistant,
+<<<<<<< HEAD
             on_confirm=self.open_template_selection
         )
 
@@ -58,6 +83,13 @@ class ApplicationController:
         if self.template_window:
             self.template_window.window.destroy()
             self.template_window = None
+=======
+            on_confirm=self.open_editor
+        )
+
+    def open_editor(self, poster_data):
+        """Открывает редактор с подтверждёнными данными."""
+>>>>>>> a7714732d58e551beca9c39163f8f74f553cc050
 
         self.editor = PosterEditor(
             self.root,

@@ -10,10 +10,11 @@ from dotenv import load_dotenv
 
 from PIL import Image
 
-load_dotenv(".env")
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+load_dotenv(PROJECT_ROOT / ".env")
 API_KEY = os.getenv("PIXABAY_API_KEY")
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CACHE_FILE = PROJECT_ROOT / "projects" / "pixabay_cache.json"
 
 CACHE_TIME = 24 * 60 * 60
