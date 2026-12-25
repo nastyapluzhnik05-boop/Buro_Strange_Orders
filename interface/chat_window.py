@@ -1,19 +1,27 @@
 import tkinter as tk
 import threading
 import json
-from tkinter import messagebox
 
-from ai_assistant.assistant import PosterAssistant
 from interface.editor import PosterEditor
+from ai_assistant.assistant import PosterAssistant
 
 
 class ChatWindow:
 
-    def __init__(self, root, initial_message):
+    def __init__(
+        self,
+        root,
+        initial_message,
+        assistant=None,
+        on_confirm=None
+    ):
 
         self.root = root
-        self.assistant = PosterAssistant()
+        self.assistant = assistant or PosterAssistant()
+        self.on_confirm = on_confirm
+
         self.is_processing = False
+        self.summary_shown = False
 
         self.window = tk.Toplevel(root)
         self.window.title("Бюро странных заказов — Чат")
@@ -37,27 +45,11 @@ class ChatWindow:
             state="disabled"
         )
 
-        # Кнопка перехода к редактированию афиши
-
-        self.edit_button = tk.Button(
-            self.window,
-            text="✦  ПЕРЕЙТИ К РЕДАКТИРОВАНИЮ АФИШИ  ✦",
-            font=("Arial", 10, "bold"),
-            bg="#E7C77A",
-            fg="#252936",
-            activebackground="#F1D99C",
-            relief="flat",
-            cursor="hand2",
-            state="disabled",
-            command=self.open_editor
-        )
-
-        self.edit_button.pack(
-            side="bottom",
-            fill="x",
+        self.chat_area.pack(
+            fill="both",
+            expand=True,
             padx=20,
-            pady=(0, 8),
-            ipady=9
+            pady=10
         )
 
         # Показываем первоначальную заявку
@@ -69,10 +61,9 @@ class ChatWindow:
         )
 
         input_frame.pack(
-            side="bottom",
             fill="x",
             padx=20,
-            pady=10
+            pady=15
         )
 
         self.message_input = tk.Entry(
@@ -113,14 +104,22 @@ class ChatWindow:
             self.send_message
         )
 
-        # История переписки занимает оставшееся пространство
-        # ВАЖНО: размещаем её последней!
-        self.chat_area.pack(
-            side="top",
-            fill="both",
-            expand=True,
+        self.confirm_button = tk.Button(
+            self.window,
+            text="ПОДТВЕРДИТЬ ДАННЫЕ И ОТКРЫТЬ РЕДАКТОР",
+            font=("Arial", 10, "bold"),
+            bg="#E7C77A",
+            fg="#252936",
+            relief="flat",
+            cursor="hand2",
+            state="disabled",
+            command=self.confirm_and_open_editor
+        )
+
+        self.confirm_button.pack(
+            fill="x",
             padx=20,
-            pady=10
+            pady=(0, 15)
         )
 
         # Сразу отправляем первоначальную заявку ИИ
@@ -140,6 +139,31 @@ class ChatWindow:
 
         self.chat_area.config(state="disabled")
         self.chat_area.see("end")
+
+    def format_poster_summary(self, data):
+        fields = {
+            "title": "Название",
+            "description": "Описание",
+            "date": "Дата",
+            "time": "Время",
+            "place": "Место",
+            "audience": "Аудитория",
+            "style": "Стиль",
+            "colors": "Цвета",
+            "font_mood": "Настроение шрифта",
+            "image_description": "Фоновое изображение",
+            "template": "Шаблон"
+        }
+
+        lines = ["СОБРАННЫЕ ДАННЫЕ АФИШИ:\n"]
+
+        for key, label in fields.items():
+            value = data.get(key)
+
+            if value:
+                lines.append(f"{label}: {value}")
+
+        return "\n".join(lines)
 
     def extract_reply(self, answer):
         """Извлекает текст ответа из JSON нейросети."""
@@ -170,7 +194,6 @@ class ChatWindow:
 
         self.is_processing = True
         self.send_button.config(state="disabled")
-        self.edit_button.config(state="disabled")
 
         self.add_message("Помощник", "Думаю над ответом...")
 
@@ -189,21 +212,8 @@ class ChatWindow:
         ).start()
 
     def show_response(self, answer):
-
         self.is_processing = False
         self.send_button.config(state="normal")
-
-        # Убираем сообщение о загрузке
-        self.chat_area.config(state="normal")
-
-        content = self.chat_area.get("1.0", "end")
-
-        if "Помощник:\nДумаю над ответом..." in content:
-            start = content.rfind("Помощник:\nДумаю над ответом...")
-            end = start + len("Помощник:\nДумаю над ответом...\n\n")
-            self.chat_area.delete(f"1.0+{start}c", f"1.0+{end}c")
-
-        self.chat_area.config(state="disabled")
 
         if answer is None:
             self.add_message(
@@ -213,58 +223,49 @@ class ChatWindow:
             )
             return
 
-        reply = self.extract_reply(answer)
-
-        self.add_message("Помощник", reply)
-
-        # Проверяем заполненность данных афиши
-        # Проверяем заполненность данных афиши
-
         state = self.assistant.get_state()
 
         if state["ready_for_confirmation"]:
+            self.confirm_button.config(state="normal")
 
-            self.add_message(
-                "Помощник",
-                "Все обязательные данные собраны! "
-                "Теперь можно переходить к редактированию афиши."
-            )
-
-    # Активируем кнопку
-            self.edit_button.config(state="normal")
+            if not self.summary_shown:
+                summary = self.format_poster_summary(
+                    state["poster_data"]
+                )
+                self.add_message("Помощник", summary)
+                self.summary_shown = True
+            else:
+                reply = self.extract_reply(answer)
+                self.add_message("Помощник", reply)
 
         else:
+            reply = self.extract_reply(answer)
+            self.add_message("Помощник", reply)
 
-            self.edit_button.config(state="disabled")
-
-    def open_editor(self):
-
-    # Проверяем данные, собранные нейросетью
+    def confirm_and_open_editor(self):
         result = self.assistant.confirm_poster()
 
         if not result["success"]:
-
-            messagebox.showwarning(
-                "Данные афиши",
-                "Сначала заполните обязательные поля: "
-                "название, описание, дату, время и место."
+            self.add_message(
+                "Помощник",
+                "Не удалось подтвердить афишу. "
+                "Проверьте, заполнены ли все обязательные поля."
             )
-
             return
 
-    # Получаем данные афиши
-        poster_data = result["poster_data"]
+        self.confirm_button.config(state="disabled")
 
-        try:
+        self.add_message(
+            "Помощник",
+            "Данные подтверждены! Открываю редактор афиш."
+        )
 
-        # Открываем редактор и передаём ему данные
-            PosterEditor(self.root, poster_data)
-
-        except Exception as error:
-
-            messagebox.showerror(
-                "Не удалось открыть редактор",
-                f"Произошла ошибка при открытии редактора:\n{error}"
+        if self.on_confirm:
+            self.on_confirm(result["poster_data"])
+        else:
+            self.editor = PosterEditor(
+                self.root,
+                result["poster_data"]
             )
 
     def send_message(self, event=None):
@@ -275,6 +276,7 @@ class ChatWindow:
             return "break"
 
         self.add_message("Вы", message)
+
         self.message_input.delete(0, "end")
 
         self.request_assistant(message)
