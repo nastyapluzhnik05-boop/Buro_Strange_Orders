@@ -278,7 +278,7 @@ class PosterEditor:
             if not description:
                 messagebox.showinfo(
                     "Поиск изображения",
-                    "Сначала укажите описание желаемой картинки."
+                    "Сначала укажите описание желаемого изображения."
                 )
                 return
 
@@ -287,7 +287,7 @@ class PosterEditor:
 
                 if not results:
                     messagebox.showinfo(
-                        "Поиск изображения",
+                        "Pixabay",
                         "По вашему описанию ничего не найдено."
                     )
                     return
@@ -295,17 +295,17 @@ class PosterEditor:
                 ImagePicker(
                     self.window,
                     results,
-                    lambda image, item: set_background_image(image)
+                    self.set_background_image
                 )
 
             except Exception as error:
                 messagebox.showerror(
-                    "Ошибка поиска",
+                    "Ошибка Pixabay",
                     str(error)
                 )
 
 
-        def set_background_image(image):
+        def set_background_image(self, image):
 
             self.background_image = image.convert("RGB")
             self.bg_zoom = 1.0

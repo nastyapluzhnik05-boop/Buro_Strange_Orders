@@ -5,9 +5,10 @@ from interface.chat_window import ChatWindow
 
 class MainWindow:
 
-    def __init__(self, root):
+    def __init__(self, root, on_open_chat=None):
 
         self.root = root
+        self.on_open_chat = on_open_chat
 
         self.root.title("Бюро странных заказов")
         self.root.geometry("1000x700")
@@ -214,6 +215,16 @@ class MainWindow:
             )
 
             return
+
+         # Передаём заявку главному управляющему модулю
+        if self.on_open_chat:
+            self.on_open_chat(request)
+
+        else:
+            messagebox.showerror(
+                "Ошибка",
+                "Не удалось открыть помощника бюро."
+            )
 
     # Открываем чат и передаём первоначальное сообщение
         ChatWindow(self.root, request)
