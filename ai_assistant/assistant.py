@@ -19,8 +19,10 @@ class PosterAssistant:
         self.confirmed = False
 
 
+
     def process_response(self, answer):
         """Обрабатывает ответ нейросети и обновляет данные афиши."""
+        import re
 
         clean_answer = answer.strip()
 
@@ -31,43 +33,63 @@ class PosterAssistant:
         if clean_answer.endswith("```"):
             clean_answer = clean_answer[:-3].strip()
 
+        # Исправляем недопустимые обратные слеши в JSON
+        clean_answer = re.sub(
+            r'\\(?!["\\/bfnrtu])',
+            r'\\\\',
+            clean_answer
+        )
+
         try:
             data = json.loads(clean_answer)
 
-            # Проверяем структуру ответа
             if not isinstance(data, dict):
                 raise ValueError("Ответ должен быть JSON-объектом.")
 
-            new_data = data.get("poster_data")
+            # Если модель забыла poster_data, не теряем диалог.
+            new_data = data.get("poster_data", {})
 
             if not isinstance(new_data, dict):
-                raise ValueError("В ответе отсутствует объект poster_data.")
+                new_data = {}
 
-            # Обновляем данные афиши
+            # Обновляем только полученные данные.
             update_poster_data(
                 self.poster_data,
                 new_data
+            )
+
+            missing = get_missing_fields(self.poster_data)
+
+            # Формируем единый корректный формат ответа для интерфейса.
+            normalized_data = {
+                "reply": data.get(
+                    "reply",
+                    "Продолжим заполнение афиши. "
+                    "Расскажите недостающую информацию."
+                ),
+                "poster_data": self.poster_data.copy(),
+                "missing_fields": missing,
+                "ready_for_confirmation": len(missing) == 0
+            }
+
+            normalized_answer = json.dumps(
+                normalized_data,
+                ensure_ascii=False
             )
 
         except (json.JSONDecodeError, ValueError) as error:
             print("Ошибка обработки ответа нейросети:", error)
             return None
 
-        missing = get_missing_fields(self.poster_data)
+        self.messages.append({
+            "role": "assistant",
+            "content": normalized_answer
+        })
 
         print("Данные афиши:", self.poster_data)
         print("Не хватает:", missing)
 
-        self.messages.append({
-            "role": "assistant",
-            "content": answer
-        })
-
-        print("\nИСТОРИЯ ДИАЛОГА:")
-        for message in self.messages:
-            print(message["role"], ":", message["content"][:300])
-
-        return answer
+        return normalized_answer
 
     def get_state(self):
         """Возвращает текущее состояние создания афиши."""
